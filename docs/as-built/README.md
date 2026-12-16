@@ -26,7 +26,7 @@ The portfolio moved faster than its documentation. Between April and May 2026 th
 
 ## Retrospective ADRs
 
-ADRs marked **retrospective** were written after the fact by reading the code. Their *Decision* and *Consequences* sections describe what the code does. Their *Rationale* sections are partly inferred and are marked **(to confirm)** where the reasoning is a reconstruction; the operator should correct or confirm them during review. A retrospective ADR that records a decision now judged wrong keeps the status *Accepted (as-built)* and names the ADR or change that should supersede it, so the history stays honest.
+ADRs marked **retrospective** were written after the fact by reading the code. Their *Decision* and *Consequences* sections describe what the code does. Their *Rationale* sections are partly inferred and are marked **(to confirm)** where the reasoning is a reconstruction; the operator delegated those calls, and [../target-design.md](../target-design.md) settles each one with a verdict. A retrospective ADR that records a decision now judged wrong keeps the status *Accepted (as-built)* and names the ADR or change that should supersede it, so the history stays honest.
 
 ## Out of scope
 
