@@ -38,7 +38,7 @@ The April brief specified Azure Container Registry and git-SHA tags ("never late
 
 ## Recommended supersession
 
-Open PR [#32](https://github.com/CalmAfterReboot/bls-platform/pull/32) (28 May 2026) already proposes digest pinning with Renovate; merging it would supersede this ADR.
+Open PR [#32](https://github.com/CalmAfterReboot/BLS-platform/pull/32) (28 May 2026) already proposes digest pinning with Renovate; merging it would supersede this ADR.
 
 
 Deploy by immutable SHA (or digest). Have `build-gateway.yaml` open a PR or commit that bumps `gateway.image` in `values.yaml`, or use Argo CD Image Updater with write-back to Git. Pin LiteLLM and Redis to released versions and let Renovate bump them.

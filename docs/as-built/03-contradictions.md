@@ -18,7 +18,7 @@
 | C-02 | OIDC, "zero secrets" (project brief, bridge document) | All three Terraform workflows use `ARM_CLIENT_SECRET` | `.github/workflows/terraform-*.yml` | **Fix code** per [ADR-024](../adr/ADR-024-ci-azure-authentication.md) |
 | C-03 | Images tagged by git SHA, never `latest`; multi-stage, non-root image (brief) | Chart deploys `bls-llm-gateway:latest` and `litellm:main-latest`; Dockerfile is single-stage and runs as root; no `securityContext` on gateway, LiteLLM or Redis | `llm-gateway/values.yaml`, `app/Dockerfile`, `templates/deployment-*.yaml` | **Fix code** per [ADR-023](../adr/ADR-023-image-registry-and-tagging.md); copy cloudflared's `securityContext` |
 | C-04 | Pipeline gates: Semgrep SAST, Trivy, unit + integration + E2E tests; pre-commit runs tflint (CLAUDE.md, brief) | None of Semgrep, Trivy, tflint or app unit tests run anywhere; ruff covers `tests/` only | `CLAUDE.md`, `.pre-commit-config.yaml`, workflows | **Decide**: add the gates, or remove the claims. Removing is one line each |
-| C-05 | "3 of 6 projects complete"; repo link and tree show `BLS-DevOps` | P4 and P5 built (tags `v0.4.0`, `v0.5.0`); repo is `bls-platform` | `README.md` | **Fix docs** |
+| C-05 | "3 of 6 projects complete"; repo link and tree show `BLS-DevOps` | P4 and P5 built (tags `v0.4.0`, `v0.5.0`); repo is `BLS-platform` | `README.md` | **Fix docs** |
 | C-06 | Gateway backends include Azure OpenAI and DeepSeek; failover is verified | Deployed LiteLLM config lists three Ollama models only. Failover evidence is a local SDK test against OpenAI, not a request through the deployed gateway | `llm-gateway/README.md`, `templates/configmap-litellm.yaml`, `docs/verification/` | **Fix docs** to say what was tested, or **fix code** by adding a cloud model with a fallback |
 | C-07 | Actions pinned (v2 roadmap cites the March 2026 Trivy action compromise) | Every `uses:` is pinned by tag (`@v4`, `@v3`, `@v5`) | All five workflows | **Fix code**: `pinact run` |
 
@@ -51,6 +51,6 @@
 | C-25 | Traefik ingress for the gateway | Traefik is disabled; the Ingress object routes nothing | `templates/ingress.yaml` | **Fix code**: `ingress.enabled: false` |
 | C-26 | `modules/observability` and `modules/compute` are part of P1 | Neither is used; `compute` is empty | `modules/` | **Decide**: delete or wire in |
 | C-27 | Hub supports gateway transit | `allow_gateway_transit = true` with no gateway deployed | `modules/networking/main.tf` | **Fix docs** (note in ADR-027) |
-| C-28 | Repo URL `BLS-platform` / `BLS-platform.git` | Repo is `bls-platform`; Argo CD sources mix `HEAD`, `main`, with and without `.git` | `k8s/apps/*.yaml` | **Fix code**: one canonical URL and revision |
+| C-28 | One source of truth for the repo | Argo CD sources mix `targetRevision: HEAD` and `main`, and URLs with and without `.git` | `k8s/apps/*.yaml` | **Fix code**: one canonical URL and revision |
 | C-29 | AZ-104 passed (brief, April) | ADR-007 (May) says in progress | Brief, ADR-007 | **Fix docs** with the true status |
 | C-30 | Azure cap £50 (brief), £60 (ADR-002, Plan-v4) | No budget resource in Terraform | ADR-002, brief | **Decide** one figure; add `azurerm_consumption_budget_resource_group` |
