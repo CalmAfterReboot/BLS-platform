@@ -5,8 +5,8 @@
 ## Summary
 
 - 10 decisions already had an ADR. 7 still hold as written; 3 have drifted from the code (ADR-003, ADR-008, ADR-009).
-- 9 decisions had no ADR. They are now recorded as retrospective ADRs: ADR-001, ADR-011 and ADR-013 to ADR-019.
-- 2 retrospective ADRs record a current state that should be superseded: ADR-015 (mutable image tags) and ADR-016 (CI client secret).
+- 9 decisions had no ADR. They are now recorded as retrospective ADRs: ADR-001 and ADR-020 to ADR-027.
+- 2 retrospective ADRs record a current state that should be superseded: ADR-023 (mutable image tags) and ADR-024 (CI client secret).
 
 ## Register
 
@@ -22,15 +22,15 @@
 | D-08 | API gateway (FastAPI) → LiteLLM proxy → Ollama on the host; three Deployments | [ADR-008](../adr/ADR-008-llm-gateway-design.md) | Existing | **Partly** | Cloud providers it describes are not in the deployed LiteLLM config |
 | D-09 | NetworkPolicy enforced on `llm-gateway`; `monitoring` and `sealed-secrets` deferred | [ADR-009](../adr/ADR-009-networkpolicy-scope.md) | Existing | **Drifted** | Code added ingress from `cloudflared` on 30 May; ADR text not updated |
 | D-10 | Alertmanager disabled; rules fire in the Prometheus UI only | [ADR-010](../adr/ADR-010-alertmanager-scope.md) | Existing | Yes | — |
-| D-11 | Sealed Secrets for secrets in Git, strict scope | [ADR-011](../adr/ADR-011-sealed-secrets.md) | Retrospective | Yes | Full restore on a fresh cluster untested |
+| D-11 | Sealed Secrets for secrets in Git, strict scope | [ADR-020](../adr/ADR-020-sealed-secrets.md) | Retrospective | Yes | Full restore on a fresh cluster untested |
 | D-12 | Cloudflare Tunnel + Access for public routes; recruiter PIN on Grafana only | [ADR-012](../adr/ADR-012-cloudflare-zero-trust-exposure.md) | Existing | Yes | Two ingress sources of truth (see C-13) |
-| D-13 | k3s with embedded etcd, kube-vip VIP, Traefik disabled, installed by hand | [ADR-013](../adr/ADR-013-k3s-embedded-etcd-kube-vip.md) | Retrospective | Yes | Unpinned k3s and kube-vip versions |
-| D-14 | Observability data is ephemeral: no PVs for Prometheus or Grafana | [ADR-014](../adr/ADR-014-ephemeral-observability-storage.md) | Retrospective | Yes | Conflicts with the Longhorn claim |
-| D-15 | Images on GHCR; charts deploy `:latest` / `main-latest` | [ADR-015](../adr/ADR-015-image-registry-and-tagging.md) | Retrospective | Yes | Recommends superseding with SHA tags |
-| D-16 | CI authenticates to Azure with a service principal client secret | [ADR-016](../adr/ADR-016-ci-azure-authentication.md) | Retrospective | Yes | Recommends superseding with OIDC |
-| D-17 | AKS demo: single node, kubenet, own RG, created per session and destroyed | [ADR-017](../adr/ADR-017-aks-demo-cluster.md) | Retrospective | Yes | Not attached to the P1 hub |
-| D-18 | Argo CD installed and configured outside Git; `project: default` throughout | [ADR-018](../adr/ADR-018-argocd-bootstrap-outside-git.md) | Retrospective | Yes | Live drift risk (HTTP mode, RBAC patch) |
-| D-19 | Landing-zone network shape: reserved gateway and firewall subnets, deny-all NSGs whose rules Terraform ignores, Deny tag policy at RG scope | [ADR-019](../adr/ADR-019-landing-zone-network-shape.md) | Retrospective | Yes | `ignore_changes` hides NSG rule drift |
+| D-13 | k3s with embedded etcd, kube-vip VIP, Traefik disabled, installed by hand | [ADR-021](../adr/ADR-021-k3s-embedded-etcd-kube-vip.md) | Retrospective | Yes | Unpinned k3s and kube-vip versions |
+| D-14 | Observability data is ephemeral: no PVs for Prometheus or Grafana | [ADR-022](../adr/ADR-022-ephemeral-observability-storage.md) | Retrospective | Yes | Conflicts with the Longhorn claim |
+| D-15 | Images on GHCR; charts deploy `:latest` / `main-latest` | [ADR-023](../adr/ADR-023-image-registry-and-tagging.md) | Retrospective | Yes | Recommends superseding with SHA tags |
+| D-16 | CI authenticates to Azure with a service principal client secret | [ADR-024](../adr/ADR-024-ci-azure-authentication.md) | Retrospective | Yes | Recommends superseding with OIDC |
+| D-17 | AKS demo: single node, kubenet, own RG, created per session and destroyed | [ADR-025](../adr/ADR-025-aks-demo-cluster.md) | Retrospective | Yes | Not attached to the P1 hub |
+| D-18 | Argo CD installed and configured outside Git; `project: default` throughout | [ADR-026](../adr/ADR-026-argocd-bootstrap-outside-git.md) | Retrospective | Yes | Live drift risk (HTTP mode, RBAC patch) |
+| D-19 | Landing-zone network shape: reserved gateway and firewall subnets, deny-all NSGs whose rules Terraform ignores, Deny tag policy at RG scope | [ADR-027](../adr/ADR-027-landing-zone-network-shape.md) | Retrospective | Yes | `ignore_changes` hides NSG rule drift |
 
 ## Decisions recorded elsewhere, not promoted to ADRs
 

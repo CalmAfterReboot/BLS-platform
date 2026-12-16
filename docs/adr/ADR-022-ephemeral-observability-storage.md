@@ -1,4 +1,4 @@
-# ADR-014 — Ephemeral observability storage
+# ADR-022 — Ephemeral observability storage
 
 | Field | Value |
 |---|---|

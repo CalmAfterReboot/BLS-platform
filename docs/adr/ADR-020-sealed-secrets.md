@@ -1,4 +1,4 @@
-# ADR-011 — Sealed Secrets for secrets in Git
+# ADR-020 — Sealed Secrets for secrets in Git
 
 | Field | Value |
 |---|---|

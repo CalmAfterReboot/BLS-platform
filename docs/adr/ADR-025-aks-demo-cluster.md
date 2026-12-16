@@ -1,4 +1,4 @@
-# ADR-017 — AKS demo cluster
+# ADR-025 — AKS demo cluster
 
 | Field | Value |
 |---|---|

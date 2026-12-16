@@ -1,4 +1,4 @@
-# ADR-016 — CI authentication to Azure
+# ADR-024 — CI authentication to Azure
 
 | Field | Value |
 |---|---|

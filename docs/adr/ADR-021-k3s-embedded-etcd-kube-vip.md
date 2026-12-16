@@ -1,4 +1,4 @@
-# ADR-013 — k3s with embedded etcd and kube-vip, installed by hand
+# ADR-021 — k3s with embedded etcd and kube-vip, installed by hand
 
 | Field | Value |
 |---|---|

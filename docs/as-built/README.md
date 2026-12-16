@@ -10,10 +10,10 @@ The portfolio moved faster than its documentation. Between April and May 2026 th
 
 | Document | What it answers | Read time |
 |---|---|---|
-| [01-inventory.md](01-inventory.md) | What exists, where in the repo, how it got onto the platform, and how strong the evidence is | 10 min |
+| [01-inventory.md](01-inventory.md) | What exists, where in the repo, how it got onto the platform, how strong the evidence is, and the three open P6 PRs that are not on `main` | 10 min |
 | [02-decision-register.md](02-decision-register.md) | Every design decision found, with its ADR (existing or retrospective) and whether the code still matches it | 10 min |
 | [03-contradictions.md](03-contradictions.md) | Every place where a document says one thing and the code does another, ranked, with a proposed resolution | 15 min |
-| [`../adr/`](../adr/) | Existing ADRs, plus the retrospective ADRs added with this baseline (ADR-001, ADR-011, ADR-013 to ADR-019) | as needed |
+| [`../adr/`](../adr/) | Existing ADRs, plus the retrospective ADRs added with this baseline (ADR-001 and ADR-020 to ADR-027) | as needed |
 
 ## Evidence levels used throughout
 

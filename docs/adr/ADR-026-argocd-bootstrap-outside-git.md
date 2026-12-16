@@ -1,4 +1,4 @@
-# ADR-018 — Argo CD bootstrapped and configured outside Git
+# ADR-026 — Argo CD bootstrapped and configured outside Git
 
 | Field | Value |
 |---|---|

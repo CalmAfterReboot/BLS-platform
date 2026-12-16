@@ -116,3 +116,15 @@ Path: `k8s/workloads/llm-gateway/` (Helm chart, deployed by the ApplicationSet).
 | Not present | tflint, Trivy, Semgrep, unit tests for the gateway app, any E2E test (all named in CLAUDE.md or the brief) | — | Claimed |
 
 Terraform for P2, P3 and the Cloudflare stack is applied from a workstation; only P1 runs through CI.
+
+## Unmerged work: open pull requests
+
+Three pull requests from 25–28 May 2026 are still open. None of their content is on `main`, so none of it is counted above. Each also adds ADRs that use numbers 011, 013, 014, 015 and 016; this baseline's retrospective ADRs start at 020 to avoid a clash.
+
+| PR | Opened | What it adds | Size | Effect on this baseline |
+|---|---|---|---|---|
+| [#29](https://github.com/CalmAfterReboot/bls-platform/pull/29) `p6/0` scope-honesty pass | 25 May | A reference LLM gateway under `projects/04-llm-gateway-reference/` with provider abstraction, mock provider, unit tests; ADR-011 (gateway implementation choice); CLAUDE.md and P2 README edits | +1,899 / 38 files | Would resolve part of C-04 (app unit tests) and C-06 (failover evidence location) |
+| [#31](https://github.com/CalmAfterReboot/bls-platform/pull/31) `p6/2` OpenTelemetry + Loki + Tempo | 28 May | OTel Collector, Loki, Tempo Applications; gateway tracing; ADR-013, ADR-014 | +1,125 / 21 files | Explains the `otel-collector` exclusion in C-24 |
+| [#32](https://github.com/CalmAfterReboot/bls-platform/pull/32) `p6/3` digest pinning + Gatekeeper | 28 May | Image digest pinning, Renovate, Gatekeeper and constraints; ADR-015, ADR-016 | +930 / 12 files | Would supersede ADR-023 (image tags) and resolve C-03 in part; explains the `gatekeeper-constraints` exclusion in C-24 |
+
+Decide for each: rebase and merge, or close with a note. Left open, they are the largest source of drift between what the repo claims and what `main` runs.
