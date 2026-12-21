@@ -1,0 +1,13 @@
+# Security scanning jobs for the GitLab pipeline, included from .gitlab-ci.yml.
+#
+# Owned by the security scanning work (Semgrep). Seeded with GitLab's secret
+# detection template so the include resolves; Semgrep jobs go here, in stage
+# `security`. Jobs here must stay read-only and hold no infrastructure credentials
+# (see the one-applier rule in .gitlab-ci.yml).
+
+include:
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+secret_detection:
+  stage: security
+  needs: []

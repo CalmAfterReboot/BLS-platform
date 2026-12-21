@@ -1,0 +1,52 @@
+# Mirrors every branch and tag to the private GitLab project, where .gitlab-ci.yml
+# runs the parallel pipeline. See docs/ci/gitlab.md.
+#
+# Repository variable GITLAB_MIRROR_PATH: the GitLab project path, e.g. <namespace>/bls-platform
+#   (kept out of Git so the public repo does not name the GitLab account).
+# Secret GITLAB_MIRROR_TOKEN: scoped to that project only, scope write_repository,
+#   with an expiry. Until both are set the job is a no-op.
+#
+# No third-party actions: a plain git clone of this public repo, so there is nothing
+# to SHA-pin. GitLab's protected main rejects non-fast-forward pushes, so a rewritten
+# GitHub main cannot silently overwrite what GitLab already verified.
+name: Mirror to GitLab
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  delete:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-to-gitlab
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Push branches and tags to GitLab
+        env:
+          GITLAB_MIRROR_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+          SRC: https://github.com/${{ github.repository }}.git
+          DEST_HOST: gitlab.com
+          DEST_PATH: ${{ vars.GITLAB_MIRROR_PATH }}
+        run: |
+          set -eu
+          if [ -z "${GITLAB_MIRROR_TOKEN:-}" ] || [ -z "${DEST_PATH:-}" ]; then
+            echo "::notice::GITLAB_MIRROR_TOKEN or GITLAB_MIRROR_PATH is not set, so nothing was mirrored. See docs/ci/gitlab.md."
+            exit 0
+          fi
+          git clone --bare --quiet "$SRC" repo.git
+          cd repo.git
+          # Token goes in an extra header, not the remote URL, so it never lands in git config or logs.
+          auth=$(printf 'oauth2:%s' "$GITLAB_MIRROR_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c http.extraHeader="Authorization: Basic $auth" \
+            push --prune "https://$DEST_HOST/$DEST_PATH.git" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
