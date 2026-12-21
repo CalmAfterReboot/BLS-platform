@@ -28,6 +28,9 @@ infracost*.json
 *.pkrvars.hcl
 [Aa]utounattend.xml
 [Uu]nattend.xml
+# Proxmox unattended install: holds the root password hash
+answer.toml
+*-answer.toml
 
 # ── Kubernetes, k3s, Talos ────────────────────────────────────────────────────
 .kube/
