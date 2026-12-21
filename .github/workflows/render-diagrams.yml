@@ -43,7 +43,7 @@ jobs:
       - name: Install diagrams package
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "diagrams==0.23.4"
+          python -m pip install "diagrams==0.24.4"
 
       - name: Render every .py under docs/diagrams/
         working-directory: docs/diagrams
