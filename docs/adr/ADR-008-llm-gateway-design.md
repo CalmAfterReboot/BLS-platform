@@ -216,3 +216,15 @@ Revisit this ADR when any of the following becomes true:
 - A second Ollama host (or any heterogeneous backend topology) is
   added on the homelab side — would invalidate the single-host
   `least-busy` reasoning and force a routing-strategy revisit.
+
+## Amendment — 2026-12-21
+
+- **Redis is removed.** The `cache:` block sat at the top level of the
+  LiteLLM config, where LiteLLM ignores it, so Redis never served a
+  request. Two Deployments remain. The points above about Redis are kept
+  as the original record. Reintroduce a cache only when a measured
+  repeat-request rate justifies one, under `litellm_settings.cache`.
+- **LiteLLM now receives `LITELLM_MASTER_KEY`.** Current releases refuse
+  to start without it, and it needs no database.
+- **The LiteLLM image is pinned by digest**, so an upgrade is a reviewed
+  change.

@@ -60,11 +60,11 @@ Five built projects and one intentionally empty placeholder. Each project's READ
 
 **Evidence:** [`03-aks-multicluster/`](03-aks-multicluster/), [`k8s/apps/app-of-apps.yaml`](k8s/apps/), [`docs/adr/ADR-005-applicationset-matrix-pattern.md`](docs/adr/ADR-005-applicationset-matrix-pattern.md), screenshots at [`docs/screenshots/`](docs/screenshots/).
 
-### P4 — Workload (LLM gateway, FastAPI + LiteLLM + Redis)
+### P4 — Workload (LLM gateway, FastAPI + LiteLLM)
 
 **Concept:** API gateway pattern for backend abstraction — a single endpoint normalises calls across heterogeneous LLM providers, with a typed request layer, dependency injection, and a `/metrics` endpoint observable by the platform's pull-based scraper.
 
-**Implementation:** Python FastAPI service wrapping LiteLLM (the OpenAI-compatible adapter to 100+ LLM providers), Redis for caching, packaged as a Helm chart deployed via the matrix ApplicationSet. Image build wired through a GitHub Actions workflow (`build-gateway.yaml`) producing a versioned container image consumed by the chart. The service has been live on the k3s cluster for several days at the time of this writing.
+**Implementation:** Python FastAPI service wrapping LiteLLM (the OpenAI-compatible adapter to 100+ LLM providers), packaged as a Helm chart deployed via the matrix ApplicationSet. Image build wired through a GitHub Actions workflow (`build-gateway.yaml`) producing a versioned container image consumed by the chart. The service has been live on the k3s cluster for several days at the time of this writing.
 
 **Hardening pass (2026-05-24):** runtime credentials — Bearer API keys, LiteLLM master key, Ollama endpoint address — live in a Bitnami `SealedSecret` scoped `--strict` to namespace and name. No plaintext credential or homelab-internal address is committed in git (WU-4 closed). An opt-in pytest live suite under `k8s/workloads/llm-gateway/tests/live/` exercises the real OpenAI path through the LiteLLM SDK — the same library the deployed proxy runs — and commits sanitised JSON evidence under `docs/verification/` as proof the path works. The auth contract was tightened in the same pass: 401 missing-token and 403 invalid-key now return typed JSON envelopes through a `JSONResponse`-from-middleware fix that replaced a `HTTPException`-raise-from-`BaseHTTPMiddleware` pattern Starlette silently coerces to 500. Three of the five "Known gaps" listed in the chart README are now closed; the remaining two are explicitly P5-scope (TLS via cert-manager) or properly deferred (image digest pin, sustained-load memory profile).
 
@@ -136,14 +136,14 @@ The Sealed-Secrets runbook ([`docs/runbooks/sealed-secrets-controller.md`](docs/
 ### 4.4 LLM gateway — depth view (P4)
 
 - **Architectural concept demonstrated:** API gateway pattern for backend abstraction — a single OpenAI-compatible endpoint normalises calls across heterogeneous LLM providers (Ollama on Proxmox, Azure OpenAI, DeepSeek).
-- **Tool implementing the concept:** FastAPI at the edge (auth, request validation) in front of LiteLLM in proxy mode (provider routing, retries, cache) in front of the backends. Redis for exact-match response caching.
+- **Tool implementing the concept:** FastAPI at the edge (auth, request validation) in front of LiteLLM in proxy mode (provider routing, retries) in front of the backends.
 - **Where to read deeper:**
   - Request-path diagram: [`docs/diagrams/05-llm-gateway-request-path.mmd`](docs/diagrams/05-llm-gateway-request-path.mmd)
   - ADR: [`ADR-008 — LLM gateway design`](docs/adr/ADR-008-llm-gateway-design.md)
   - Concept-to-tool row: [`docs/plan-v4/concept-tool-mapping.md`](docs/plan-v4/concept-tool-mapping.md) (*API gateway pattern for backend abstraction*)
   - Project README: [`k8s/workloads/llm-gateway/README.md`](k8s/workloads/llm-gateway/README.md) — operator-facing runbook including the six-item "things to know" operational history.
 - **Load-bearing decision:** Auth at the FastAPI edge rather than in LiteLLM. LiteLLM's authentication model is built around spend-tracking with a PostgreSQL dependency this stack does not have; placing auth at the FastAPI edge means the security boundary is a fifteen-line middleware in a single file (`app/middleware/auth.py`) that can be diff-reviewed and carries no database lifecycle to manage. The trade-off accepted is two in-cluster hops per request — caller → FastAPI → LiteLLM → backend, ~5–10 ms of in-cluster networking — in exchange for the ability to swap LiteLLM for any other multi-provider router without rewriting authentication, and the ability to add semantic caching, rate limiting, or response post-processing as future FastAPI middleware without changing the routing contract.
-- **What I deliberately didn't build:** Semantic caching. Redis is wired in from day one and Helm-managed alongside the gateway, but only as an exact-match cache; semantic similarity requires an embeddings model and a vector index that the homelab does not currently host. The topology supports both — adding semantic caching is a configuration change in `configmap-litellm.yaml`, not an architectural one. Streaming responses and request-shape rate limiting are deferred for the same reason: the design accommodates them but no caller's needs justify the operational cost today.
+- **What I deliberately didn't build:** Response caching. A Redis Deployment shipped with the first version, but its configuration was in a block LiteLLM does not read, so it never cached anything and was removed. Semantic caching also needs an embeddings model and a vector index that the homelab does not host. Streaming responses and request-shape rate limiting are deferred for the same reason: the design accommodates them but no caller's needs justify the operational cost today.
 
 ### 4.5 Observability + security — depth view (P5)
 

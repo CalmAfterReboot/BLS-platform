@@ -12,7 +12,8 @@ gateway:
       memory: 512Mi
 
 litellm:
-  image: ghcr.io/berriai/litellm:main-latest
+  # Pinned by digest: upgrades are a reviewed change, not a pod restart.
+  image: ghcr.io/berriai/litellm:v1.114.2@sha256:bbd6a42197374609fba9da8ca2e4a48d96cae2c60662d94ecd4627fe3481bec3
   replicas: 1
   port: 4000
   resources:
@@ -22,16 +23,6 @@ litellm:
     limits:
       cpu: 500m
       memory: 2Gi
-
-redis:
-  image: redis:7-alpine
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      cpu: 200m
-      memory: 128Mi
 
 ingress:
   enabled: true

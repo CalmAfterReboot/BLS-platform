@@ -356,8 +356,7 @@ gated by `.Values.networkPolicies.enabled` (default `true`):
 |---|---|---|
 | `default-deny-all` | every pod in `llm-gateway` | nothing (baseline deny — belt-and-braces) |
 | `gateway-policy` | `app: llm-gateway` | ingress: Prometheus :8000; egress: LiteLLM :4000, CoreDNS :53 |
-| `litellm-policy` | `app: litellm` | ingress: gateway :4000; egress: Redis :6379, CoreDNS :53, external (non-cluster IPs) on :11434 (Ollama) + :443 (cloud LLM APIs) |
-| `redis-policy` | `app: redis` | ingress: LiteLLM :6379; egress: CoreDNS :53 |
+| `litellm-policy` | `app: litellm` | ingress: gateway :4000; egress: CoreDNS :53, external (non-cluster IPs) on :11434 (Ollama) + :443 (cloud LLM APIs) |
 
 External egress is an `ipBlock 0.0.0.0/0` with the k3s pod and service
 CIDRs in `except` — the only sound way to allow external-only egress

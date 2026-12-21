@@ -88,8 +88,7 @@ with Diagram(
             ingress = Ingress("Traefik ingress")
             fastapi = Fastapi("FastAPI proxy")
             litellm = Python("LiteLLM router")
-            redis = Pod("Redis cache")
-            ingress >> fastapi >> litellm >> redis
+            ingress >> fastapi >> litellm
 
         with Cluster("namespace: monitoring (P5)"):
             prom = Prometheus("Prometheus")
@@ -123,7 +122,7 @@ with Diagram(
     # rendered dashed because the relationship is provisioning-time,
     # not request-time.
     sealed >> Edge(label="unseals\nllm-gateway-secrets", style="dashed", color="darkred") >> fastapi
-    sealed >> Edge(label="OLLAMA_ENDPOINT", style="dashed", color="darkred") >> litellm
+    sealed >> Edge(label="LITELLM_MASTER_KEY\nOLLAMA_ENDPOINT", style="dashed", color="darkred") >> litellm
 
     prom >> Edge(label="scrapes /metrics", style="dotted") >> fastapi
     prom >> Edge(label="scrapes", style="dotted") >> argocd

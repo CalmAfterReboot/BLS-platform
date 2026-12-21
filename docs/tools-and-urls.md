@@ -57,7 +57,6 @@ private-network address is committed to a public artefact.
 | Pydantic v2 | Request schemas (`ChatRequest`) | <https://docs.pydantic.dev/2/> | `2.7.0` (`app/requirements.txt`) |
 | prometheus-fastapi-instrumentator | `/metrics` endpoint | <https://github.com/trallnag/prometheus-fastapi-instrumentator> | `7.1.0` (`app/requirements.txt`) |
 | Ollama | Open-model backend (llama3.2, mistral, deepseek-r1) on the Proxmox host | <https://ollama.com/> · <https://github.com/ollama/ollama> | n/a (host-installed) |
-| Redis | Exact-match response cache for LiteLLM | <https://redis.io/docs/latest/> | `7-alpine` (`values.yaml`) |
 | OpenAI Python client (via LiteLLM) | Live verification suite calls OpenAI directly through LiteLLM SDK | <https://platform.openai.com/docs/api-reference> | bundled with `litellm` |
 | Azure OpenAI Service | Cloud premium-tier backend (configured in LiteLLM `model_list`) | <https://learn.microsoft.com/azure/ai-services/openai/> | n/a |
 

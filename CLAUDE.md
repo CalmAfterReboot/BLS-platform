@@ -9,7 +9,7 @@
 | P1 | Azure Landing Zone — Terraform, hub-spoke, NSGs, Log Analytics, GitHub Actions | Done |
 | P2 | k3s HA Platform — 3-node, Longhorn, ArgoCD GitOps | Done |
 | P3 | Multi-cluster GitOps — ArgoCD ApplicationSets, Helm | Done |
-| P4 | LLM Gateway — FastAPI + LiteLLM + Redis, Helm, ArgoCD, Ollama on Proxmox | Done |
+| P4 | LLM Gateway — FastAPI + LiteLLM, Helm, ArgoCD, Ollama on Proxmox | Done |
 | P5 | Observability + Security — kube-prometheus-stack, Grafana, Sealed Secrets, NetworkPolicy, workload PrometheusRules | Done |
 | P6 | Platform Engineering — OPA/Gatekeeper, Azure OpenAI, GCP Terraform, BLS site widget | In Progress |
 

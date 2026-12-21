@@ -23,6 +23,13 @@ spec:
           ports:
             - containerPort: 4000
           env:
+            # LiteLLM refuses to start without a master key, and uses it to
+            # authenticate the gateway. It needs no database for this.
+            - name: LITELLM_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: llm-gateway-secrets
+                  key: litellm-master-key
             - name: OLLAMA_ENDPOINT
               valueFrom:
                 secretKeyRef:
@@ -33,17 +40,23 @@ spec:
               mountPath: /etc/litellm
           resources:
             {{- toYaml .Values.litellm.resources | nindent 12 }}
+          # Start-up is CPU-bound (about 11 CPU-seconds measured), so it is slow
+          # under the 500m limit. Allow 3 minutes before liveness takes over.
+          startupProbe:
+            httpGet:
+              path: /health/liveliness
+              port: 4000
+            periodSeconds: 5
+            failureThreshold: 36
           livenessProbe:
             httpGet:
               path: /health/liveliness
               port: 4000
-            initialDelaySeconds: 30
             periodSeconds: 15
           readinessProbe:
             httpGet:
               path: /health/liveliness
               port: 4000
-            initialDelaySeconds: 10
             periodSeconds: 5
       volumes:
         - name: litellm-config
