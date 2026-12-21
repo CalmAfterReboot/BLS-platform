@@ -158,7 +158,33 @@ Each row needs a run, not a document. A project may be marked "Done" in `README.
 | To Stretch: the gVisor runtime in Layer 5B. The blocked-egress drill stays | −6 |
 | To Stretch: the operator's autonomy levels in Layer 6. The basic operator and its tests stay | −22 |
 
-These are estimates, but the added hours match the moved ones, so the roadmap total stays at about 650 hours and the 6–8 hours a week holds. Cloud cost does not change. The runner needs about 2 GB of memory. The kubeadm and AD labs run only during a session; **check that the host has memory for them beside Talos** before month 7. If it does not, stop the Talos workers while a lab runs.
+These are estimates, but the added hours match the moved ones, so the roadmap total stays at about 650 hours and the 6–8 hours a week holds. Cloud cost does not change. The labs fit on the host if they run one at a time, as below.
+
+### Host capacity
+
+`02-k3s-platform/README.md` records the host as a 6-core Xeon with 128 GB of memory. That has not been checked on the machine. **Memory is enough; processor time is the limit.** The sizes below are planning figures.
+
+| Virtual machines | Memory | vCPU |
+|---|---|---|
+| Talos: three control planes (4 GB), two workers (16 GB) | 44 GB | 10 |
+| Ollama, one 7B model loaded at a time | 16 GB | 3 |
+| Automation runner | 2 GB | 2 |
+| Proxmox itself | 12 GB | — |
+| **Always on** | **74 GB** | **15** |
+| kubeadm lab, three nodes | 12 GB | 6 |
+| AD lab, controller and one member | 8 GB | 4 |
+| **Everything at once** | **94 GB** | **25** |
+| k3s, only during the cut-over | 44 GB | 10 |
+
+Fifteen vCPUs on six cores is fine while most are idle. It is not fine when several are busy: Ollama uses every core it is given, and etcd loses its leader when it has to wait for a core or a disk. So:
+
+- Ollama is capped at three cores and given a low CPU weight; control planes get a high one. Both are set in OpenTofu.
+- Run one lab at a time, with no template build or model benchmark beside it. Timed drills run with Ollama idle.
+- During the cut-over, keep both labs off and start the Talos workers at 8 GB. Old and new clusters together then need about 102 GB. Raise the workers to 16 GB once k3s is gone.
+- Load tests run from the workstation, so that the test does not compete with what it measures.
+- etcd needs low write latency. Check that the control-plane disks are on SSD, and measure with `fio` before the cut-over.
+
+**Before step 4:** record the real core, thread, memory and disk figures, and a week of CPU use. If the always-on load averages above half the cores, drop to one Talos worker before adding hardware.
 
 ## Security boundaries
 
@@ -222,7 +248,7 @@ Checked 21 December 2026. Versions show where things stand, not what to install 
 
 | Component | In the repo | Current | Window that matters | Action |
 |---|---|---|---|---|
-| Proxmox VE | Not recorded | 9.3 | 8 ended 31 Aug 2026. 9 is supported for about three years from Aug 2025 | Record the host version now; upgrade if on 8. Plan 9 to 10 around mid-2028 |
+| Proxmox VE | Not recorded | 9.3 | 8 ended 31 Aug 2026. 9 is supported for about three years from Aug 2025 | Record the host version and hardware now; upgrade if on 8. Plan 9 to 10 around mid-2028 |
 | Kubernetes | Unpinned k3s | 1.38 | About 14 months per minor | Two to three minor upgrades a year |
 | Talos | — | 1.14 | Community support ends when the next minor ships, about every four months | Step through each minor; do not skip |
 | Cilium | — | 1.20 | Tested on Kubernetes 1.33–1.36 today | Usually sets the Kubernetes ceiling |
