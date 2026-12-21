@@ -55,3 +55,30 @@ OPERATOR-PRIVATE.md
 # locally-encrypted artefact). Safety net — the backup itself is encrypted
 # at rest, but it has no place in git regardless.
 *.gpg
+
+# Security assessments: attack surface maps, threat models, pentest notes and
+# scanner output. This repo is public, so weakness write-ups stay local.
+# Letter case is matched explicitly because gitignore is case-sensitive on Linux.
+# Files already tracked are not affected, and `git add -f` bypasses this.
+/security-private/
+*[Aa][Tt][Tt][Aa][Cc][Kk]*[Ss][Uu][Rr][Ff][Aa][Cc][Ee]*
+*[Aa][Tt][Tt][Aa][Cc][Kk]*[Pp][Aa][Tt][Hh]*
+*[Tt][Hh][Rr][Ee][Aa][Tt]*[Mm][Oo][Dd][Ee][Ll]*
+*[Pp][Ee][Nn][-_\ ][Tt][Ee][Ss][Tt]*
+*[Pp][Ee][Nn][Tt][Ee][Ss][Tt]*
+*[Vv][Uu][Ll][Nn][Ee][Rr][Aa][Bb][Ii][Ll][Ii][Tt][Yy]*[Rr][Ee][Pp][Oo][Rr][Tt]*
+*[Vv][Uu][Ll][Nn][Ee][Rr][Aa][Bb][Ii][Ll][Ii][Tt][Yy]*[Ss][Cc][Aa][Nn]*
+*[Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy]*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*
+CLAUDE-SECURITY-*/
+CLAUDE-SECURITY-RESULTS.*
+claude-security-run/
+*.sarif
+*.nessus
+nmap-*.xml
+trivy-report.*
+trivy-results.*
+checkov-report.*
+checkov-results.*
+semgrep-report.*
+semgrep-results.*
+gitleaks-report.*
