@@ -1,10 +1,10 @@
 # Target design: verdicts, lifecycle, budget and build order
 
-**Date:** 21 December 2026 (revision 4) · **Status:** Proposed; becomes Accepted when the operator merges it · **Baseline:** [docs/as-built/](as-built/README.md) · **Horizon:** December 2028
+**Date:** 21 December 2026 (revision 5) · **Status:** Proposed; becomes Accepted when the operator merges it · **Baseline:** [docs/as-built/](as-built/README.md) · **Horizon:** December 2028
 
 The platform is one long-lived Talos cluster on Proxmox, rebuilt from Git, with Azure used for state, secrets, backups and short AKS sessions. Every decision in the [decision register](as-built/02-decision-register.md) has one verdict below, chosen on merit and not on what is already built. A superseding ADR is written in the step that implements each change.
 
-Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy engine, build order), corrects the budget guard, and adds a lifecycle plan: support windows, upgrade routine, exit paths and review dates. Revision 3 moves the Azure side to a [new tenant](#new-azure-tenant); the tenant used so far was for learning. Revision 4 makes the [automation and security work](#automation-and-security-proven-by-runs) something the operator runs and understands, driven from code, with a recorded run as the only proof.
+Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy engine, build order), corrects the budget guard, and adds a lifecycle plan: support windows, upgrade routine, exit paths and review dates. Revision 3 moves the Azure side to a [new tenant](#new-azure-tenant); the tenant used so far was for learning. Revision 4 makes the [automation and security work](#automation-and-security-proven-by-runs) something the operator runs and understands, driven from code, with a recorded run as the only proof. Revision 5 closes gaps found by checking the design against NCSC, CIS, SLSA and CAF guidance, and records where it [departs from them on purpose](#deliberate-departures).
 
 ## Operating rules
 
@@ -21,10 +21,10 @@ Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy e
 
 | # | Area | Verdict | Target | Why |
 |---|---|---|---|---|
-| D-01 | IaC + state | **Keep, harden** | Azure Storage state with Entra authentication, shared keys disabled, one container per root. Modules tested with OpenTofu and Terraform; roots applied with OpenTofu, with no client-side state encryption. azurerm 5.x | No static backend credential. Client-side encryption would tie state to one tool and one key |
+| D-01 | IaC + state | **Keep, harden** | Azure Storage state with Entra authentication, shared keys disabled, one container per root. Modules tested with OpenTofu and Terraform; roots applied with OpenTofu, with no client-side state encryption. Blob versioning, and 30-day soft delete for blobs and containers. azurerm 5.x | No static backend credential. Client-side encryption would tie state to one tool and one key |
 | D-02 | Homelab first | **Keep** | — | Cheapest place for persistent compute |
 | D-03 | Ansible | **Keep, re-aim** | One repository of tested roles that builds and operates every machine that is not a Talos node: baseline, Ollama, automation runner, kubeadm lab, Windows domain controller. Scheduled drift checks and monthly patching | Two copies already drifted. A single hardening role would be too thin to count as Ansible experience |
-| D-04 | VM provisioning | **Keep, harden** | Proxmox API token with a scoped role; no root password; Talos image from Image Factory, other VMs from Packer | The root password is the largest homelab blast radius |
+| D-04 | VM provisioning | **Keep, harden** | Proxmox API token with a scoped role; no root password; TLS certificate verified against the Proxmox CA, replacing today's `insecure = true`; Talos image from Image Factory, other VMs from Packer | The root password is the largest homelab blast radius |
 | D-05 | ApplicationSet | **Change** | Cluster-label selector plus a target list per workload | An ephemeral AKS must not receive the homelab stack |
 | D-06 | Observability via GitOps | **Keep** | Persistence with D-14 | Correct pattern |
 | D-07 | Plan-v4 narrative | **Superseded** by this document | — | — |
@@ -35,7 +35,7 @@ Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy e
 | D-12 | Tunnel + Access | **Keep, simplify** | Terraform owns ingress; cloudflared runs with a token only; provider 5.x; Entra ID login with MFA; applied from the workstation, with a weekly read-only drift check | Two ingress definitions today, and MFA was dropped. Cloudflare has no OIDC login for CI, so a CI apply would need a stored token that can rewrite access rules |
 | D-13 | Cluster | **Replace** k3s | Talos with Cilium, three control planes and two workers, defined in OpenTofu. Built beside k3s, then cut over. For the CKA, Ansible builds and upgrades a throwaway kubeadm cluster | Matches roadmap Layer 5A. No OS to patch by hand, upgrades roll back automatically if a node fails to boot |
 | D-14 | Storage | **Change** | Proxmox CSI for volumes, on the SSD pool only; Velero file-level backup to Azure Blob with our own repository password set before the first backup. No CSI snapshots | Longhorn replicas on one host add no resilience. CSI snapshots need `root@pam`, which would undo D-04 |
-| D-15 | Images | **Change** | Digest pins and Renovate now. Build, sign and verify when the Go gateway exists | Until then the only image built here is being retired |
+| D-15 | Images | **Change** | Digest pins and Renovate now. Build, sign and verify when the Go gateway exists: SLSA v1.2 Build Level 2 through GitHub artifact attestations, an SBOM with each image, and admission that checks the provenance. Level 3, by building in an isolated reusable workflow, is optional | Until then the only image built here is being retired |
 | D-16 | CI auth to Azure | **Replace** | GitHub OIDC with two identities, listed in [CI identities](#ci-identities) | Removes `ARM_CLIENT_SECRET`. Plain Contributor cannot apply the policy module |
 | D-17 | AKS | **Keep as ephemeral** | Azure CNI Overlay, workload identity, its own subnet, 4-hour TTL | Kubenet retires on 31 March 2028, before the roadmap's AKS sessions in months 18–19 |
 | D-18 | Argo CD | **Change** | Manages itself from a pinned chart; values, RBAC and Entra SSO in Git; one AppProject per domain; finalizer fixed (C-17); `argocd login --core` as break-glass | The control plane of GitOps is the one thing not in Git |
@@ -134,9 +134,13 @@ Each row needs a run, not a document. A project may be marked "Done" in `README.
 | Gateway authentication | Unit tests for blank, wrong and malformed keys, then the same requests against the live endpoint | 1 | Every pull request; monthly live |
 | Hosts are hardened | OpenSCAP scan of the template before and after the role; the build fails below the agreed score | 3 | Every template build |
 | AD weaknesses are found and fixed | Plant a known misconfiguration in the lab domain, find it with a scanner, fix it with Ansible, scan again | 3 | When the lab is rebuilt |
+| Lost state is recoverable | Overwrite, then delete, a scratch state file; restore both; the next plan is clean | 4 | Yearly |
+| A lost workstation is survivable | From another device, revoke every credential it held and sign in again with the spare key, timed | 3 | Yearly |
 | CI identities are least-privilege | The plan identity tries to write a resource, read a vault and grant a role: all refused | 6 | Monthly |
 | Credentials can be rotated | Rotate the gateway key in Key Vault: the new key works, the old one is refused, timed | 8 | Quarterly |
 | The network denies by default | A probe pod in each application namespace tries DNS, the internet, LiteLLM and the node metadata address; only allowed paths work | 9 | Nightly |
+| Kubernetes meets the CIS Benchmark | `kube-bench` on the kubeadm lab and on Talos. Every failure is fixed or listed with a reason; Talos documents its own false positives | 9 | Each Kubernetes minor |
+| Pods cannot run with extra privilege | Deploy a root pod and a privileged pod to an application namespace: both refused | 9 | Quarterly |
 | Backups survive a compromise | The cluster's own identity deletes a backup; it is recovered from soft delete | 10 | Yearly |
 | Only our images run | Deploy an unsigned image and one signed by the wrong identity: both refused | 14 | Monthly |
 | Attacks are noticed | Open a shell in a pod and create an admin role binding: audit alerts arrive within five minutes | 16 | Quarterly |
@@ -153,12 +157,13 @@ Each row needs a run, not a document. A project may be marked "Done" in `README.
 | kubeadm by Ansible, beyond the CKA practice already planned | 6 |
 | GitHub, Proxmox and pfSense settings into code | 8 |
 | Security runs not already in the roadmap | 10 |
-| **Added** | **40** |
+| Workstation, `kube-bench` and state recovery runs (revision 5) | 6 |
+| **Added** | **46** |
 | To Stretch: the AWS sign-in leg and AWS emulator in Layer 2, since this design uses no AWS | −12 |
 | To Stretch: the gVisor runtime in Layer 5B. The blocked-egress drill stays | −6 |
 | To Stretch: the operator's autonomy levels in Layer 6. The basic operator and its tests stay | −22 |
 
-These are estimates, but the added hours match the moved ones, so the roadmap total stays at about 650 hours and the 6–8 hours a week holds. Cloud cost does not change. The labs fit on the host if they run one at a time, as below.
+These are estimates. The added hours exceed the moved ones by about six, so the roadmap total stays at roughly 650 hours and the 6–8 hours a week holds. Cloud cost does not change. The labs fit on the host if they run one at a time, as below.
 
 ### Host capacity
 
@@ -205,7 +210,19 @@ Fifteen vCPUs on six cores is fine while most are idle. It is not fine when seve
 - **Identity root of trust:** the homelab OIDC issuer files live in a dedicated storage account. Anyone who can write them can mint Azure identities, so only the bootstrap identity can.
 - **Trust resource group:** Terraform state, the platform Key Vault, the issuer account and the backup account sit in their own resource group, which only the bootstrap identity manages. A Contributor on the landing zone could otherwise re-enable shared keys and read them.
 - **Backups:** etcd snapshots contain every cluster Secret, so they are encrypted before upload. The backup account keeps deleted blobs for 14 days, so a compromised cluster cannot erase its own backups at once.
+- **Terraform state:** old versions hold the same secrets as the current one, so they are deleted after 30 days and access to them is no wider.
+- **Pod privileges:** application namespaces enforce the `restricted` Pod Security level. Talos enforces only `baseline` by default. Namespaces that need more, such as those for the Proxmox CSI node plugin, node-exporter, the Velero node agent and `kube-bench`, are labelled `privileged` in Git with a reason, and run nothing else. The FastAPI gateway image runs as root today, so it needs a non-root user before the cut-over.
 - **Repository:** `main` requires a pull request and passing checks, because Argo CD applies it automatically.
+
+### Operator workstation
+
+**This is the most powerful machine in the design.** It can grant Azure roles, rewrite Cloudflare access rules, switch off GitHub protections and act as root on Proxmox. Earlier revisions moved those credentials off CI without saying how the workstation is protected.
+
+- **Separate account.** Privileged work uses its own operating-system account and browser profile. Email, browsing, development and **AI coding tools** run in the everyday account, which cannot read the privileged one.
+- **Sign-in.** Two hardware security keys, one stored offline, for Entra, GitHub, Cloudflare and Proxmox. They are a one-off cost outside the monthly ceiling.
+- **Azure.** Interactive sign-in only, with no stored service principal.
+- **Tokens.** Cloudflare and GitHub administration tokens expire within 90 days, live in a password manager, and are passed to a run as environment variables. They never go in `terraform.tfvars` or a shell profile.
+- **Machine.** Full-disk encryption, automatic updates, and a screen lock.
 
 ### CI identities
 
@@ -252,6 +269,13 @@ Sealed Secrets and the running workloads do not depend on the old tenant.
 4. An Azure Automation runbook runs every three hours, starts deletion of expired clusters without waiting for it, and removes the vault entry. A failed run raises an alert. A cluster therefore lives for about seven hours at most. That is about 240 runs a month, inside the 500 free minutes if each stays under two minutes.
 
 Teardown does not rely on GitHub schedules: GitHub turns those off in public repositories after 60 days without activity.
+
+## Deliberate departures
+
+| Guidance | What this design does instead | Revisit when |
+|---|---|---|
+| SLSA Source Level 4: two people review every change | One operator, so nobody else can approve. Required checks, a pull request and a run the operator can explain take its place. This does not stop a compromised operator account | A second maintainer joins |
+| CAF: a management-group hierarchy carrying policy | One subscription. Policy is assigned to the landing-zone resource group, which is as far as the CI identity can reach | A second subscription is added |
 
 ## Lifecycle
 
@@ -347,10 +371,10 @@ The work sits inside the 24-month roadmap's phases rather than beside them. The 
 | Step | When | Scope | Closes |
 |---|---|---|---|
 | 1. Close the holes | Now | Empty keys rejected; LiteLLM master key; images refreshed and pinned; Redis removed; Terraform CI backend settings; old CI credential revoked and the old landing zone destroyed; `main` protected; MFA restored; Actions pinned by SHA; Proxmox version recorded | C-01, C-03 (part), C-07, C-31 to C-35 |
-| 2. Hosts | Months 1–3 (Layer 1) | [New tenant and bootstrap](#new-azure-tenant); Proxmox and Cloudflare state moved, old state account deleted; Ansible roles with Molecule; Packer templates; AD lab; private pipeline and runner; GitHub settings imported into code; Proxmox host role; Ollama in its own VM; docs fixes from #29 | C-05, C-09 to C-11, C-15, C-22, C-23, C-29 |
+| 2. Hosts | Months 1–3 (Layer 1) | [New tenant and bootstrap](#new-azure-tenant); Proxmox and Cloudflare state moved, old state account deleted; Ansible roles with Molecule; Packer templates; AD lab; private pipeline and runner; GitHub settings imported into code; workstation protection, before the new tenant's first administrator signs in; Proxmox host role and verified TLS; Ollama in its own VM; docs fixes from #29 | C-05, C-09 to C-11, C-15, C-22, C-23, C-29 |
 | 3. Cloud base | Months 4–6 (Layer 2) | Trust resource group; private plan output; OIDC; providers to 5.x; budget; Key Vault; issuer account; landing-zone fixes | C-02, C-16, C-18, C-26, C-27, C-30 |
-| 4. Cluster | Months 7–10 (Layer 5A) | Talos + Cilium; self-managed Argo CD; External Secrets; Proxmox CSI; Velero; watchdog alert; kubeadm lab by Ansible; pfSense rules in code; security probes; timed restore; retire k3s | C-08, C-12 to C-14, C-17, C-24, C-25, C-28 |
-| 5. Gateway | Months 11–14 (Layer 3) | Go gateway replaces FastAPI; build, sign, verify | C-03, C-04, C-06, C-20, C-21 |
+| 4. Cluster | Months 7–10 (Layer 5A) | Talos + Cilium; self-managed Argo CD; External Secrets; Proxmox CSI; Velero; `restricted` pod security; CIS Benchmark run; watchdog alert; kubeadm lab by Ansible; pfSense rules in code; security probes; timed restore; retire k3s | C-08, C-12 to C-14, C-17, C-24, C-25, C-28 |
+| 5. Gateway | Months 11–14 (Layer 3) | Go gateway replaces FastAPI; build, SBOM, sign, verify provenance | C-03, C-04, C-06, C-20, C-21 |
 | 6. Observability | Months 15–17 (Layer 4) | Collector, Loki, Tempo, SLO alerts, reusing #31 | — |
 | 7. Cloud clusters | Months 18–19 (Layer 5B) | Ephemeral AKS flow | — |
 | 8. Stateful | Months 20–22 (Layer 6) | CloudNativePG failover, archiving to Azure Blob | — |
@@ -383,6 +407,7 @@ Git history still holds the learning tenant's identifiers (see C-19). The operat
 
 ## Sources
 
+- Security frameworks: [Talos and the CIS Benchmark](https://docs.siderolabs.com/talos/v1.14/security/talos-default-hardening-and-cis-compliance), [GitHub artifact attestations and SLSA levels](https://docs.github.com/en/actions/concepts/security/artifact-attestations), [SLSA source requirements](https://slsa.dev/spec/v1.2/source-requirements), [Kyverno SLSA provenance policy](https://github.com/kyverno/policies/blob/main/other-ivpol/verify-image-slsa/verify-image-slsa.yaml)
 - Lifecycles: [Talos](https://docs.siderolabs.com/talos/v1.14/getting-started/support-matrix), [Talos upgrades](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/upgrading-talos), [Kubernetes](https://kubernetes.io/releases/), [Cilium](https://docs.cilium.io/en/stable/network/kubernetes/compatibility/), [Argo CD](https://argo-cd.readthedocs.io/en/stable/developer-guide/release-process-and-cadence/), [External Secrets](https://external-secrets.io/latest/introduction/stability-support/), [Proxmox VE](https://endoflife.date/proxmox-ve), [AKS](https://learn.microsoft.com/azure/aks/supported-kubernetes-versions), [kubenet](https://learn.microsoft.com/azure/aks/configure-kubenet)
 - Tools: [azurerm 5.0 guide](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/guides/5.0-upgrade-guide.html.markdown), [Kyverno migration](https://kyverno.io/docs/guides/migration-to-cel/), [Proxmox CSI snapshots](https://github.com/sergelogvinov/proxmox-csi-plugin/blob/main/docs/volumesnapshot.md), [Velero file-level backup](https://velero.io/docs/v1.19/file-system-backup/), [LiteLLM settings](https://docs.litellm.ai/docs/proxy/config_settings)
 - Tenant: [create a tenant](https://learn.microsoft.com/entra/fundamentals/create-new-tenant), [subscription transfer impact](https://learn.microsoft.com/azure/role-based-access-control/transfer-subscription), [security defaults](https://learn.microsoft.com/entra/fundamentals/security-defaults), [delete a tenant](https://learn.microsoft.com/entra/identity/users/directory-delete-howto)
