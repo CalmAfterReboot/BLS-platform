@@ -54,3 +54,15 @@
 | C-28 | One source of truth for the repo | Argo CD sources mix `targetRevision: HEAD` and `main`, and URLs with and without `.git` | `k8s/apps/*.yaml` | **Fix code**: one canonical URL and revision |
 | C-29 | AZ-104 passed (brief, April) | ADR-007 (May) says in progress | Brief, ADR-007 | **Fix docs** with the true status |
 | C-30 | Azure cap £50 (brief), £60 (ADR-002, Plan-v4) | No budget resource in Terraform | ADR-002, brief | **Decide** one figure; add `azurerm_consumption_budget_resource_group` |
+
+## Added 21 December 2026
+
+Found while reviewing the target design against the same commit. C-31 to C-35 have the severity of the High table. C-31 and C-32 were reproduced locally with the current release, not on the cluster.
+
+| # | Docs say | Code does | Where | Resolution |
+|---|---|---|---|---|
+| C-31 | Removing LiteLLM's `master_key` is "architecturally correct", because a key would need PostgreSQL (gateway README, note 3) | Tested on LiteLLM 1.114.2: without a key the proxy refuses to start; with a key and no database it starts, accepts the key and rejects others. The chart deploys `main-latest` without a key, so the next fresh image pull should fail | `templates/deployment-litellm.yaml`, `templates/configmap-litellm.yaml` | **Fix code** and the README note: pass `LITELLM_MASTER_KEY` to the LiteLLM pod |
+| C-32 | Redis caches LLM responses (ADR-008, gateway README) | The config uses a top-level `cache:` key, which LiteLLM ignores. Tested on 1.114.2: the cache is never initialised | `templates/configmap-litellm.yaml` | **Fix code**: remove Redis |
+| C-33 | Argo CD and the gateway require MFA at the edge (ADR-012, tunnel runbook) | The MFA requirement was removed; access is an emailed one-time PIN | Cloudflare `main.tf`, operator policy | **Fix code**: Entra ID login with MFA |
+| C-34 | Changes reach the cluster through reviewed pull requests | `main` has no branch protection or ruleset, and Argo CD applies it automatically | GitHub settings | **Fix**: require a pull request and passing checks |
+| C-35 | P1 is applied through CI | PR #15 (24 May) emptied the backend block, and no workflow passes backend settings, so `terraform init` fails. The last successful apply was 27 April 2026 | `projects/01-landing-zone/providers.tf`, `terraform-*.yml` | **Fix code**: pass `-backend-config` from repository variables |

@@ -1,82 +1,200 @@
-# Target design: verdicts, budget and build order
+# Target design: verdicts, lifecycle, budget and build order
 
-**Date:** 16 December 2026 · **Status:** Accepted (operator delegated the calls) · **Baseline:** [docs/as-built/](as-built/README.md)
+**Date:** 21 December 2026 (revision 2) · **Status:** Proposed; becomes Accepted when the operator merges it · **Baseline:** [docs/as-built/](as-built/README.md) · **Horizon:** December 2028
 
-This document closes the as-built review. Every decision in the [decision register](as-built/02-decision-register.md) gets one verdict, chosen on merit and not on what is already built. Where a verdict changes a retrospective ADR, that ADR's "(to confirm)" rationale is settled by the verdict below; the superseding ADR is written in the phase that implements it.
+The platform is one long-lived Talos cluster on Proxmox, rebuilt from Git, with Azure used for state, secrets, backups and short AKS sessions. Every decision in the [decision register](as-built/02-decision-register.md) has one verdict below, chosen on merit and not on what is already built. A superseding ADR is written in the step that implements each change.
+
+Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy engine, build order), corrects the budget guard, and adds a lifecycle plan: support windows, upgrade routine, exit paths and review dates.
 
 ## Operating rules
 
-1. **Budget: £50/month all-in**, including host electricity. Azure has a hard budget alert at £40 (80 %) and £50 (100 %).
-2. **Persistent = light.** Anything that costs under ~£2/month idle and holds state stays up.
-3. **Ephemeral = heavy.** Anything billed per hour of compute, per GB ingested, or per SKU is created by a pipeline, carries an `expires-at` tag, and is destroyed by a scheduled teardown job. Nothing heavy is created by hand.
-4. **Never persistent:** AKS, VPN Gateway, Azure Firewall, Bastion, NAT Gateway, Application Gateway, Defender plans, Log Analytics without a daily cap, any GPU SKU.
+1. **Budget: £50/month all-in**, including host electricity. The Azure part is budgeted at £15 (see [Budget](#budget)).
+2. **Persistent = light.** Anything under about £2/month idle that holds state stays up.
+3. **Ephemeral = heavy.** Anything billed per compute hour is created by a pipeline and removed by a timer that runs in Azure.
+4. **Never persistent:** AKS, VPN Gateway, Azure Firewall, Bastion, NAT Gateway, Application Gateway, Defender plans, any GPU SKU.
+5. **Nothing joins the platform without an exit.** A component needs a supported version, an owner outside this repo, and a row in [Exit paths](#exit-paths).
+6. **Add a component when something needs it**, not in advance. One operator has 6–8 hours a week.
 
 ## Verdicts per decision
 
-| # | Area | Verdict | Change | Why |
+| # | Area | Verdict | Target | Why |
 |---|---|---|---|---|
-| D-01 | IaC + state | **Keep, harden** | azurerm 4.x; state with `use_azuread_auth`, shared-key access disabled; Cloudflare and AKS applies move into CI; Proxmox stays a local apply | No self-hosted runner on a public repo: a fork PR could reach the homelab |
-| D-02 | Homelab-first | **Keep** | none | Cheapest place for persistent compute; cloud only on demand |
-| D-03 | Ansible | **Keep** | One `node-hardening` role (delete the diverged copy); Molecule tests; fix ADR-003 text | Two copies already drifted |
-| D-04 | VM provisioning | **Keep, harden** | Packer-built template; Proxmox API token plus non-root SSH key instead of root password | Root password in a tfvars path is the largest homelab blast radius |
-| D-05 | ApplicationSet | **Change** | Cluster-label selector plus per-workload target list, not every app on every cluster | Today an ephemeral AKS receives the full homelab stack |
-| D-06 | Observability via GitOps | **Keep** | Add persistence (see D-14) | Correct pattern; ephemeral storage defeats it |
+| D-01 | IaC + state | **Keep, harden** | Azure Storage state with Entra authentication, shared keys disabled, one container per root. Modules tested with OpenTofu and Terraform; roots applied with OpenTofu, with no client-side state encryption. azurerm 5.x | No static backend credential. Client-side encryption would tie state to one tool and one key |
+| D-02 | Homelab first | **Keep** | — | Cheapest place for persistent compute |
+| D-03 | Ansible | **Keep, re-aim** | One `node-hardening` role with Molecule tests, applied to the Linux VMs that remain (Ollama, AD lab tooling). Not used on cluster nodes | Two copies already drifted; Talos nodes have no shell to harden |
+| D-04 | VM provisioning | **Keep, harden** | Proxmox API token with a scoped role; no root password; Talos image from Image Factory, other VMs from Packer | The root password is the largest homelab blast radius |
+| D-05 | ApplicationSet | **Change** | Cluster-label selector plus a target list per workload | An ephemeral AKS must not receive the homelab stack |
+| D-06 | Observability via GitOps | **Keep** | Persistence with D-14 | Correct pattern |
 | D-07 | Plan-v4 narrative | **Superseded** by this document | — | — |
-| D-08 | LLM gateway | **Replace** | Drop the custom FastAPI layer. LiteLLM proxy directly, pinned by digest, with virtual keys and per-key budgets; Postgres via CloudNativePG with backups; Redis with auth. One capped cloud model (≤ £5/month) beside Ollama | Removes the fail-open auth bug (C-01) by deleting the code; LiteLLM already does keys, budgets, rate limits and OTel |
-| D-09 | NetworkPolicy | **Change** | Default-deny ingress and egress in every application namespace; explicit allows; generated by Kyverno (see PR #32) | Partial coverage gives false assurance |
-| D-10 | Alertmanager | **Enable** | Critical alerts only, to one free channel (ntfy or Discord webhook); watchdog alert to prove the path | Alerts with no receiver are not monitoring |
-| D-11 | Secrets | **Replace** Sealed Secrets | External Secrets Operator + Azure Key Vault; cluster authenticates with workload identity federation (homelab cluster's OIDC issuer published to Blob) | One secret store across homelab and AKS; no long-lived cloud credential in-cluster; rotation without re-sealing. Key Vault cost ≈ pennies |
-| D-12 | Cloudflare Tunnel + Access | **Keep, simplify** | Terraform is the single ingress owner (`config_src = "cloudflare"`); chart runs cloudflared with a token only; provider to v5 | Two ingress definitions today (C-13) |
-| D-13 | Cluster distribution | **Replace** k3s | kubeadm, pinned versions, codified in Ansible; Cilium CNI; etcd snapshots to Blob on a schedule. Built beside k3s, then cut over | Hand-built, unpinned k3s with `kube-vip:latest` is unreproducible; kubeadm is what the CKA milestone (months 7–10) tests, so the work counts twice |
-| D-14 | Storage | **Change** | Proxmox CSI plugin for PVs; Velero to Azure Blob (cool tier) | Longhorn replication on one physical host adds overhead and no resilience |
-| D-15 | Images | **Change** | Build in CI, sign with cosign (keyless), deploy by digest, Renovate for bumps; admission verifies signatures | `:latest` plus root containers (C-03) |
-| D-16 | CI auth to Azure | **Replace** | GitHub OIDC; two identities: Reader on `pull_request`, Contributor on `main` via a protected environment | Removes `ARM_CLIENT_SECRET` (C-02) |
-| D-17 | AKS | **Keep as ephemeral** | Azure CNI Overlay, OIDC issuer and workload identity on, in the spoke VNet; created by workflow, TTL teardown after 4 h | Kubenet is retiring; proves multi-cluster without a standing bill |
-| D-18 | Argo CD bootstrap | **Change** | Argo CD manages itself from a pinned Helm Application; values, RBAC and Entra SSO in Git; one AppProject per domain; fix the finalizer name (C-17) | Today the control plane of GitOps is the one thing not in Git |
-| D-19 | Landing-zone network | **Keep shape, fix** | Remove NSG `ignore_changes`; drop `allow_gateway_transit` (no gateway); delete unused modules; add Key Vault, budget + alerts, Log Analytics daily cap | Drift is currently invisible to plan |
+| D-08 | LLM gateway | **Fix, then replace** | Now: reject empty keys, give LiteLLM a master key (no database needed), remove the unused Redis, keep LiteLLM reachable only from the gateway. Months 11–14: the roadmap's Go gateway replaces FastAPI and applies per-key rate limits; spend is capped at the provider | LiteLLM's key check had a pre-login SQL injection in 2026 (CVE-2026-42208). It should not be the edge, and it does not justify running Postgres |
+| D-09 | NetworkPolicy | **Change** | One Cilium cluster-wide default-deny for application namespaces, explicit allows next to each workload | Partial coverage gives false assurance |
+| D-10 | Alertmanager | **Enable** | Critical alerts to one channel, plus a watchdog that reports to an external heartbeat service | A dead host cannot send its own alert |
+| D-11 | Secrets | **Replace** Sealed Secrets | External Secrets Operator + Azure Key Vault, authenticated by workload identity federation. `deletionPolicy: Retain` | One store for homelab and AKS, no cloud credential in the cluster; running workloads survive an Azure outage. The AKS registration is the one exception, see [below](#ephemeral-aks-flow) |
+| D-12 | Tunnel + Access | **Keep, simplify** | Terraform owns ingress; cloudflared runs with a token only; provider 5.x; Entra ID login with MFA; applied from the workstation | Two ingress definitions today, and MFA was dropped. Cloudflare has no OIDC login for CI, so a CI apply would need a stored token that can rewrite access rules |
+| D-13 | Cluster | **Replace** k3s | Talos with Cilium, three control planes and two workers, defined in OpenTofu. Built beside k3s, then cut over. kubeadm is practised on throwaway VMs for the CKA | Matches roadmap Layer 5A. No OS to patch by hand, upgrades roll back automatically if a node fails to boot |
+| D-14 | Storage | **Change** | Proxmox CSI for volumes; Velero file-level backup to Azure Blob with our own repository password set before the first backup. No CSI snapshots | Longhorn replicas on one host add no resilience. CSI snapshots need `root@pam`, which would undo D-04 |
+| D-15 | Images | **Change** | Digest pins and Renovate now. Build, sign and verify when the Go gateway exists | Until then the only image built here is being retired |
+| D-16 | CI auth to Azure | **Replace** | GitHub OIDC with two identities, listed in [CI identities](#ci-identities) | Removes `ARM_CLIENT_SECRET`. Plain Contributor cannot apply the policy module |
+| D-17 | AKS | **Keep as ephemeral** | Azure CNI Overlay, workload identity, its own subnet, 4-hour TTL | Kubenet retires on 31 March 2028, before the roadmap's AKS sessions in months 18–19 |
+| D-18 | Argo CD | **Change** | Manages itself from a pinned chart; values, RBAC and Entra SSO in Git; one AppProject per domain; finalizer fixed (C-17); `argocd login --core` as break-glass | The control plane of GitOps is the one thing not in Git |
+| D-19 | Landing zone | **Keep shape, fix** | Remove NSG `ignore_changes` and `allow_gateway_transit`; delete unused modules; add the budget and a Log Analytics cap; separate AKS subnet with its own NSG | The current workload NSG denies all outbound, so AKS nodes could not start there |
+
+**Policy engine: none yet.** Pod Security Admission, ValidatingAdmissionPolicy and Cilium cover today's needs using parts the cluster already has. When image signatures need checking (months 11–14), add Kyverno with `ImageValidatingPolicy` only; the older `ClusterPolicy` type is deprecated. Rego stays in CI through Conftest.
+
+**High availability, stated honestly.** Three control planes on one host allow rolling upgrades and quorum drills. They do not survive the host. Recovery from host loss is a rebuild, tested as below.
+
+## Security boundaries
+
+- **Hypervisor:** Ollama moves off the Proxmox host into its own VM. Only LiteLLM may reach it.
+- **Identity root of trust:** the homelab OIDC issuer files live in a dedicated storage account. Anyone who can write them can mint Azure identities, so only the bootstrap identity can.
+- **Trust resource group:** Terraform state, the platform Key Vault, the issuer account and the backup account sit in their own resource group, which only the bootstrap identity manages. A Contributor on the landing zone could otherwise re-enable shared keys and read them.
+- **Backups:** etcd snapshots contain every cluster Secret, so they are encrypted before upload. The backup account keeps deleted blobs for 14 days, so a compromised cluster cannot erase its own backups at once.
+- **Repository:** `main` requires a pull request and passing checks, because Argo CD applies it automatically.
+
+### CI identities
+
+| Identity | Trigger | Rights |
+|---|---|---|
+| Plan | `pull_request` | Reader on the landing-zone and AKS resource groups; read on their state containers only, so plans run without a state lock. No access to the Cloudflare or Proxmox state |
+| Apply | `main`, through a protected environment | Contributor and Resource Policy Contributor on the landing-zone resource group; Contributor on the AKS resource group; write on those two state containers and on a small vault used only for AKS registration |
+| Teardown | Azure Automation timer | Contributor on the AKS resource group; delete on the registration vault |
+| Bootstrap | Operator, by hand | Creates resource groups, role assignments, the state account and the issuer account. Nothing in CI can grant roles |
+
+### Ephemeral AKS flow
+
+1. Bootstrap creates a permanent, empty AKS resource group and a cluster identity that already holds its subnet role. The group must persist: deleting it would delete its role assignments, which CI cannot recreate.
+2. The workflow creates the cluster with an `expires-at` tag and writes its Argo CD entry to the registration vault, never the platform vault. If the last session's entry is still soft-deleted, the workflow recovers it first.
+3. External Secrets creates the labelled cluster secret with `deletionPolicy: Delete`, so the registration disappears with the vault entry. The AKS ApplicationSet sets `preserveResourcesOnDeletion`, otherwise its Applications would hang trying to clean up a cluster that no longer exists.
+4. An Azure Automation runbook runs every three hours, starts deletion of expired clusters without waiting for it, and removes the vault entry. A failed run raises an alert. A cluster therefore lives for about seven hours at most. That is about 240 runs a month, inside the 500 free minutes if each stays under two minutes.
+
+Teardown does not rely on GitHub schedules: GitHub turns those off in public repositories after 60 days without activity.
+
+## Lifecycle
+
+### Support windows
+
+Checked 21 December 2026. Versions show where things stand, not what to install in mid-2027.
+
+| Component | In the repo | Current | Window that matters | Action |
+|---|---|---|---|---|
+| Proxmox VE | Not recorded | 9.3 | 8 ended 31 Aug 2026. 9 is supported for about three years from Aug 2025 | Record the host version now; upgrade if on 8. Plan 9 to 10 around mid-2028 |
+| Kubernetes | Unpinned k3s | 1.38 | About 14 months per minor | Two to three minor upgrades a year |
+| Talos | — | 1.14 | Community support ends when the next minor ships, about every four months | Step through each minor; do not skip |
+| Cilium | — | 1.20 | Tested on Kubernetes 1.33–1.36 today | Usually sets the Kubernetes ceiling |
+| Argo CD | Unpinned | 3.6 | Latest three minors, one every three months. 4.0 planned Nov 2027 | Read the 4.0 notes before that quarter's window |
+| External Secrets | — | 3.0 | Only the latest minor is supported | Highest-churn component; upgrade every window |
+| AKS | kubenet | — | 12 months per version | Pick a supported version per session |
+| azurerm | 3.x | 5.16 | Two majors behind; the 6.0 guide is already published | Go straight to 5.x. It drops the `metric` block this repo uses and stops registering resource providers by default |
+| Cloudflare provider | 4.52 | 5.30 | One major behind | Move with D-12; expect resource renames |
+| bpg/proxmox | 0.66.3 | 0.127 | Pre-1.0, so minors can break | Move during the cluster rebuild |
+
+### Compatibility rule
+
+Run the **newest Kubernetes minor that Talos, Cilium and Argo CD all list as tested**. Today that is 1.36, although 1.38 is out. CKA practice uses whatever version the exam uses, on throwaway VMs, so the exam never forces a platform upgrade.
+
+### Upgrade routine
+
+- **Weekly, automatic:** Renovate opens patch and digest updates. They merge after CI passes and a seven-day wait. Security fixes skip the wait. Cilium, Argo CD and External Secrets always need a manual merge, because a bad patch there can cut off the way back.
+- **Quarterly, about four hours:** one window for minors, in this order: back up and check the backup, Talos, Cilium, Kubernetes, Argo CD, External Secrets, providers. Stop at the first failure.
+- **Yearly:** Proxmox, provider majors, and a full restore onto new VMs.
+
+Eight windows cost about 32 hours over 24 months. The roadmap does not budget for this; take it from the 45-hour buffer in months 23–24.
+
+### Recovery targets
+
+| Event | Target | Proof |
+|---|---|---|
+| One node lost | No outage for the API | Quarterly window |
+| Cluster lost | Rebuilt from Git and backups within 4 hours; at most 24 hours of data lost | Timed drill at cut-over, then yearly |
+| Host lost | Same steps on replacement hardware | Same drill, using only off-host copies |
+| Azure unavailable | Running workloads continue on synced secrets | Block Azure egress for an hour |
+
+These are targets until the first drill records real numbers. The Talos secrets bundle and service-account signing key are kept in Key Vault **and** offline. Without them a rebuilt cluster cannot use the existing identity federation, and with only the Key Vault copy a rebuild would depend on Azure access.
+
+## Exit paths
+
+| Component | Main risk | Exit | Cost to leave |
+|---|---|---|---|
+| Talos | Single vendor, short support window | Any conformant distribution; workloads are plain manifests in Git | High: a cluster rebuild |
+| Cilium | Cluster-wide policies are Cilium-specific | Per-workload allows use standard NetworkPolicy; only the default-deny needs rewriting | Low |
+| Proxmox CSI | One maintainer writes most of it | Restore with Velero file-level backups onto another storage class | Low while few volumes exist |
+| External Secrets | CNCF sandbox project that paused releases in 2025; active again now | Secrets stay in the cluster; switch to the Secrets Store CSI driver on the same Key Vault | Low |
+| Key Vault, Blob | Azure lock-in | Another External Secrets provider; any S3 store for Velero | Medium |
+| Cloudflare | Tunnel and Access are proprietary | VPN through pfSense for the operator; the public demo goes offline | Low |
+| LiteLLM | Frequent security fixes | Clients use the OpenAI format; the Go gateway can call Ollama directly | Low |
+| OpenTofu | Diverges from Terraform | Modules pass both tools; state is not client-side encrypted. Test before switching | Low |
+| GitHub | Actions, OIDC trust and registry | Mirror the repo; images are referenced by digest | Medium |
+
+## Review triggers
+
+Revisit a verdict when its trigger fires, not on a fixed cycle.
+
+| Trigger | Revisit |
+|---|---|
+| Two quarterly windows missed in a row | D-13: Talos needs regular upgrades. Consider a distribution with longer support |
+| Proxmox CSI has no release for six months | D-14 |
+| Only one LLM provider in use at month 14 | Remove LiteLLM |
+| A second physical host arrives | D-13 and D-14: real high availability becomes possible |
+| Month 12 (December 2027) | Whole document, including Argo CD 4.0, azurerm 6.0 and actual costs |
+
+## Budget
+
+Estimates, not measurements. Electricity assumes 80–120 W at 25p/kWh; measure it and replace this line.
+
+| Item | Mode | £/month (est.) |
+|---|---|---|
+| Proxmox host electricity, 24/7 | Persistent | 15–22 |
+| Azure Storage + Key Vault | Persistent | 1–2 |
+| Log Analytics, 0.1 GB/day cap (inside the 5 GB free allowance) | Persistent | 0 |
+| Domain | Persistent | 1 |
+| AKS sessions, about 10 × 4 h | Ephemeral | 2–4 |
+| Cloud LLM, capped at the provider | Usage | up to 5 |
+| **Total** | | **about 19–34** |
+
+- **The Azure budget is £15**, alerting at 50%, 80% and 100%. A £40 alert would fire only after total spend had passed £50.
+- **A budget is an alarm, not a cap.** Azure does not stop resources, and cost data can arrive a day or more late. The runbook is the real control.
+
+## Build order
+
+The work sits inside the 24-month roadmap's phases rather than beside them. The cluster is rebuilt before anything stateful is added, because nothing on k3s has a persistent volume today.
+
+| Step | When | Scope | Closes |
+|---|---|---|---|
+| 1. Close the holes | Now | Empty keys rejected; LiteLLM master key; images refreshed and pinned; Redis removed; `main` protected; MFA restored; Actions pinned by SHA; Proxmox version recorded | C-01, C-03 (part), C-07, C-31 to C-34 |
+| 2. Hosts | Months 1–3 (Layer 1) | One hardening role; Packer image; Ollama in its own VM; docs fixes from #29 | C-05, C-09 to C-11, C-15, C-22, C-23, C-29 |
+| 3. Cloud base | Months 4–6 (Layer 2) | Trust resource group; repair Terraform CI; OIDC; providers to 5.x; budget; Key Vault; issuer account; landing-zone fixes | C-02, C-16, C-18, C-26, C-27, C-30, C-35 |
+| 4. Cluster | Months 7–10 (Layer 5A) | Talos + Cilium; self-managed Argo CD; External Secrets; Proxmox CSI; Velero; watchdog alert; timed restore; retire k3s | C-08, C-12 to C-14, C-17, C-24, C-25, C-28 |
+| 5. Gateway | Months 11–14 (Layer 3) | Go gateway replaces FastAPI; build, sign, verify | C-03, C-04, C-06, C-20, C-21 |
+| 6. Observability | Months 15–17 (Layer 4) | Collector, Loki, Tempo, SLO alerts, reusing #31 | — |
+| 7. Cloud clusters | Months 18–19 (Layer 5B) | Ephemeral AKS flow | — |
+| 8. Stateful | Months 20–22 (Layer 6) | CloudNativePG failover, archiving to Azure Blob | — |
+
+k3s stays in service until step 4. That is acceptable because it holds no persistent data and step 1 closes the exposed holes.
 
 ## Open pull requests
 
 | PR | Verdict | Action |
 |---|---|---|
-| [#29](https://github.com/CalmAfterReboot/BLS-platform/pull/29) reference gateway | **Close** | The reference gateway is replaced by D-08. Port its CLAUDE.md and README honesty edits into a small docs-fix PR |
-| [#31](https://github.com/CalmAfterReboot/BLS-platform/pull/31) OTel, Loki, Tempo | **Rework, then merge** | Keep collector, Loki and Tempo with PVs and retention caps (7 d logs, 3 d traces). Drop the FastAPI instrumentation; use LiteLLM's native OTel |
-| [#32](https://github.com/CalmAfterReboot/BLS-platform/pull/32) digest pinning + Gatekeeper | **Split** | Merge digest pinning and Renovate. Replace Gatekeeper with Kyverno: native `verifyImages` for cosign and generate rules for default-deny NetworkPolicy. Trade-off accepted: Azure Policy for AKS is Gatekeeper-based, so AKS keeps Azure Policy and homelab uses Kyverno |
+| [#29](https://github.com/CalmAfterReboot/BLS-platform/pull/29) reference gateway | **Close** | Carry its documentation corrections into step 2 |
+| [#31](https://github.com/CalmAfterReboot/BLS-platform/pull/31) OTel, Loki, Tempo | **Close, reuse in step 6** | Its versions would be stale by then; keep the structure |
+| [#32](https://github.com/CalmAfterReboot/BLS-platform/pull/32) digests + Gatekeeper | **Split** | Take digest pinning and Renovate. Refresh the LiteLLM digest first: it was resolved on 28 May 2026, before later security fixes. Drop Gatekeeper |
 
-Their ADR numbers (011, 013–016) stay theirs; the retrospective ADRs already moved to 020–027.
+## Where this differs from the roadmap
 
-## Budget model
+The roadmap needs these edits when it is re-based on this repository:
 
-Estimates, not measurements. Electricity assumes 80–120 W average at 25p/kWh; measure with a smart plug in Phase 0 and replace this line.
-
-| Item | Mode | £/month (est.) |
-|---|---|---|
-| Proxmox host electricity, 24/7 | Persistent | 15–22 |
-| Azure Storage (state, Velero, etcd snapshots, OIDC docs) + Key Vault | Persistent | ≈1–2 |
-| Log Analytics, 0.1 GB/day cap | Persistent | 0–7 |
-| Domain + Cloudflare free tier | Persistent | ≈1 |
-| AKS sessions (≈10 × 4 h, 2 small nodes) | Ephemeral | 2–4 |
-| Cloud LLM, hard per-key budget | Usage | ≤ 5 |
-| **Total** | | **≈ 24–41**, leaving ≥ £9 headroom |
-
-**Failure modes and guards:** a teardown job that fails leaves AKS running (≈ £2/day). Guard: teardown runs on schedule *and* on workflow failure, and the £40 budget alert fires an action group email. A runaway LLM key is capped in LiteLLM and at the provider. Log Analytics overrun is prevented by the daily cap, at the cost of dropped logs for the rest of the day.
-
-## Build order
-
-Each phase is one or more PRs; nothing starts until the previous phase's PRs merge.
-
-| Phase | Scope | Closes |
-|---|---|---|
-| 0. Stop the bleeding | OIDC (D-16); SHA-pin actions; budget, alerts, LA cap; docs-fix PR from #29; close #29; measure power | C-02, C-05, C-07, C-22, C-23 |
-| 1. Supply chain | #32 split (digests, Renovate, Kyverno); CI gates: Semgrep, Trivy, tflint, unit tests | C-03, C-04 |
-| 2. Gateway | LiteLLM direct with virtual keys, CNPG Postgres, authenticated Redis; delete FastAPI gateway | C-01, C-20, C-21 |
-| 3. GitOps core | Argo CD self-managed (D-18); AppProjects; label-targeted ApplicationSet (D-05); ESO + Key Vault (D-11) | C-13, C-14, C-17, C-24 |
-| 4. Observability | #31 reworked; Alertmanager routing (D-10); persistence via Proxmox CSI; Velero (D-14) | C-08 |
-| 5. Cluster rebuild | kubeadm + Cilium beside k3s, cut over, retire k3s (D-13); Packer template (D-04) | ADR-021 superseded |
-| 6. Cloud | Ephemeral AKS with TTL (D-17); landing-zone fixes (D-19) | C-06 |
-
-Phases 0–2 fit inside the roadmap's first quarter. Phase 5 lines up with the CKA window. The 24-month roadmap should be re-based on these phases in this repository rather than in a new `platform-bridge` repo.
+- State stays in Azure Storage instead of Cloudflare R2, and is not encrypted client-side. R2 needs a stored token; Azure does not.
+- CloudNativePG archives to Azure Blob instead of R2, so there is one object store to secure.
+- The monthly ceiling is £50 all-in, not £10–15 for cloud.
+- Work happens in this repository, not in a new `platform-bridge` repository.
+- Quarterly upgrade windows need about 32 hours.
 
 ## Not changed by this document
 
-Git history still holds identifiers (subscription and tenant GUIDs, private ranges, dev placeholder keys; see C-19). None is a live secret on its own, but a history rewrite needs a force-push and is left for an explicit operator decision.
+Git history still holds identifiers (see C-19). None is a live secret on its own, but removing them needs a force-push and is left to the operator.
+
+## Sources
+
+- Lifecycles: [Talos](https://docs.siderolabs.com/talos/v1.14/getting-started/support-matrix), [Talos upgrades](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/upgrading-talos), [Kubernetes](https://kubernetes.io/releases/), [Cilium](https://docs.cilium.io/en/stable/network/kubernetes/compatibility/), [Argo CD](https://argo-cd.readthedocs.io/en/stable/developer-guide/release-process-and-cadence/), [External Secrets](https://external-secrets.io/latest/introduction/stability-support/), [Proxmox VE](https://endoflife.date/proxmox-ve), [AKS](https://learn.microsoft.com/azure/aks/supported-kubernetes-versions), [kubenet](https://learn.microsoft.com/azure/aks/configure-kubenet)
+- Tools: [azurerm 5.0 guide](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/guides/5.0-upgrade-guide.html.markdown), [Kyverno migration](https://kyverno.io/docs/guides/migration-to-cel/), [Proxmox CSI snapshots](https://github.com/sergelogvinov/proxmox-csi-plugin/blob/main/docs/volumesnapshot.md), [Velero file-level backup](https://velero.io/docs/v1.19/file-system-backup/), [LiteLLM settings](https://docs.litellm.ai/docs/proxy/config_settings)
+- Azure and GitHub: [budgets](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets), [Automation pricing](https://learn.microsoft.com/azure/automation/overview), [AKS outbound rules](https://learn.microsoft.com/azure/aks/outbound-rules-control-egress), [Contributor role](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/privileged), [GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
