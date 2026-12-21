@@ -34,7 +34,7 @@ Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy e
 | D-11 | Secrets | **Replace** Sealed Secrets | External Secrets Operator + Azure Key Vault, authenticated by workload identity federation. `deletionPolicy: Retain` | One store for homelab and AKS, no cloud credential in the cluster; running workloads survive an Azure outage. The AKS registration is the one exception, see [below](#ephemeral-aks-flow) |
 | D-12 | Tunnel + Access | **Keep, simplify** | Terraform owns ingress; cloudflared runs with a token only; provider 5.x; Entra ID login with MFA; applied from the workstation, with a weekly read-only drift check | Two ingress definitions today, and MFA was dropped. Cloudflare has no OIDC login for CI, so a CI apply would need a stored token that can rewrite access rules |
 | D-13 | Cluster | **Replace** k3s | Talos with Cilium, three control planes and two workers, defined in OpenTofu. Built beside k3s, then cut over. For the CKA, Ansible builds and upgrades a throwaway kubeadm cluster | Matches roadmap Layer 5A. No OS to patch by hand, upgrades roll back automatically if a node fails to boot |
-| D-14 | Storage | **Change** | Proxmox CSI for volumes; Velero file-level backup to Azure Blob with our own repository password set before the first backup. No CSI snapshots | Longhorn replicas on one host add no resilience. CSI snapshots need `root@pam`, which would undo D-04 |
+| D-14 | Storage | **Change** | Proxmox CSI for volumes, on the SSD pool only; Velero file-level backup to Azure Blob with our own repository password set before the first backup. No CSI snapshots | Longhorn replicas on one host add no resilience. CSI snapshots need `root@pam`, which would undo D-04 |
 | D-15 | Images | **Change** | Digest pins and Renovate now. Build, sign and verify when the Go gateway exists | Until then the only image built here is being retired |
 | D-16 | CI auth to Azure | **Replace** | GitHub OIDC with two identities, listed in [CI identities](#ci-identities) | Removes `ARM_CLIENT_SECRET`. Plain Contributor cannot apply the policy module |
 | D-17 | AKS | **Keep as ephemeral** | Azure CNI Overlay, workload identity, its own subnet, 4-hour TTL | Kubenet retires on 31 March 2028, before the roadmap's AKS sessions in months 18–19 |
@@ -162,7 +162,7 @@ These are estimates, but the added hours match the moved ones, so the roadmap to
 
 ### Host capacity
 
-`02-k3s-platform/README.md` records the host as a 6-core Xeon with 128 GB of memory. That has not been checked on the machine. **Memory is enough; processor time is the limit.** The sizes below are planning figures.
+`02-k3s-platform/README.md` records the host as a 6-core Xeon with 128 GB of memory. That has not been checked on the machine. The operator confirms that virtual machines run on SSD and cold storage is on HDD. **Memory is enough; processor time is the limit.** The sizes below are planning figures.
 
 | Virtual machines | Memory | vCPU |
 |---|---|---|
@@ -184,9 +184,20 @@ Fifteen vCPUs on six cores is fine while most are idle. It is not fine when seve
 - Run one lab at a time, with no template build or model benchmark beside it. Timed drills run with Ollama idle.
 - During the cut-over, keep both labs off and start the Talos workers at 8 GB. Old and new clusters together then need about 102 GB. Raise the workers to 16 GB once k3s is gone.
 - Load tests run from the workstation, so that the test does not compete with what it measures.
-- etcd needs low write latency. Check that the control-plane disks are on SSD, and measure with `fio` before the cut-over.
+- etcd needs low write latency. SSD is the right place for it, but consumer drives can still be slow to flush. Measure with `fio` before the cut-over: the 99th percentile of `fdatasync` should stay under 10 ms while the other VMs are running.
 
-**Before step 4:** record the real core, thread, memory and disk figures, and a week of CPU use. If the always-on load averages above half the cores, drop to one Talos worker before adding hardware.
+**Where data goes.** OpenTofu names the storage pool for every disk, so nothing lands on HDD by default.
+
+| Pool | Holds | Does not hold |
+|---|---|---|
+| SSD | Every VM disk, including etcd; every Kubernetes volume, through one Proxmox CSI storage class; Ollama models in use | Backups, installer images |
+| HDD | Proxmox backups of the VMs that cannot be rebuilt from Git, such as pfSense; installer images; unused models | Any Kubernetes volume, including Prometheus, whose small random writes suit HDD badly |
+
+- The HDD is in the same host, so it is a quick restore copy, not disaster recovery. Velero and etcd backups still go to Azure Blob.
+- Talos VMs are not backed up to HDD. They are rebuilt from code, and an image of a control plane would hold every cluster Secret.
+- Proxmox backups are encrypted or kept on an encrypted disk, run at night, and have a bandwidth limit, because reading a VM disk competes with etcd on the SSD.
+
+**Before step 4:** record the real core, thread and memory figures, the free space on each pool, and a week of CPU use. If the always-on load averages above half the cores, drop to one Talos worker before adding hardware.
 
 ## Security boundaries
 
