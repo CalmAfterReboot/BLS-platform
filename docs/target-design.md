@@ -1,10 +1,10 @@
 # Target design: verdicts, lifecycle, budget and build order
 
-**Date:** 21 December 2026 (revision 2) · **Status:** Proposed; becomes Accepted when the operator merges it · **Baseline:** [docs/as-built/](as-built/README.md) · **Horizon:** December 2028
+**Date:** 21 December 2026 (revision 3) · **Status:** Proposed; becomes Accepted when the operator merges it · **Baseline:** [docs/as-built/](as-built/README.md) · **Horizon:** December 2028
 
 The platform is one long-lived Talos cluster on Proxmox, rebuilt from Git, with Azure used for state, secrets, backups and short AKS sessions. Every decision in the [decision register](as-built/02-decision-register.md) has one verdict below, chosen on merit and not on what is already built. A superseding ADR is written in the step that implements each change.
 
-Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy engine, build order), corrects the budget guard, and adds a lifecycle plan: support windows, upgrade routine, exit paths and review dates.
+Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy engine, build order), corrects the budget guard, and adds a lifecycle plan: support windows, upgrade routine, exit paths and review dates. Revision 3 moves the Azure side to a [new tenant](#new-azure-tenant); the tenant used so far was for learning.
 
 ## Operating rules
 
@@ -59,6 +59,32 @@ Revision 2 changes four verdicts from revision 1 (cluster, LLM gateway, policy e
 | Apply | `main`, through a protected environment | Contributor and Resource Policy Contributor on the landing-zone resource group; Contributor on the AKS resource group; write on those two state containers and on a small vault used only for AKS registration |
 | Teardown | Azure Automation timer | Contributor on the AKS resource group; delete on the registration vault |
 | Bootstrap | Operator, by hand | Creates resource groups, role assignments, the state account and the issuer account. Nothing in CI can grant roles |
+
+### New Azure tenant
+
+The platform is built in a new Entra tenant with a new subscription. The learning subscription is **not** transferred: a transfer permanently deletes every role assignment and breaks managed identities, and nothing in it is worth that. The landing zone is recreated from code.
+
+**Before the first Terraform run**, in this order. All of it is done by hand, once, from the operator's workstation, because nothing exists yet that a pipeline could sign in to.
+
+1. **Tenant.** Creating a second workforce tenant from an existing one needs a paid licence there. Without one, sign up for a new Azure account, which creates a tenant and a subscription together. Choose the country carefully; it cannot be changed later.
+2. **Administrators.** A named cloud-only admin with MFA for daily work, and two emergency accounts whose credentials are kept offline. Leave security defaults on; they are free and require MFA for administrators.
+3. **Subscription.** One pay-as-you-go subscription. Add the £15 budget and its alerts before any resource. Check the vCPU quota for the AKS node size in UK South, since a new subscription can start low.
+4. **Resource providers.** Register the ones the roots use. azurerm 5.x no longer does this by default, and the CI identities cannot.
+5. **Bootstrap root.** Run with local state to create the resource groups, the state account (shared keys disabled), the CI identities with their GitHub federated credentials, and all role assignments. The landing-zone root then reads its resource group instead of creating it. Afterwards, migrate its state into the new account.
+6. **GitHub secrets.** Set the tenant, subscription, client and state-account values as secrets. They are not credentials, but secrets are masked in this repository's public logs.
+
+**Keeping the new identifiers private.** The old ones leaked through commits, and masking alone would not stop a repeat:
+
+- Real values live only in GitHub secrets and git-ignored `*.tfbackend` and `terraform.tfvars` files. A pre-commit check rejects GUIDs outside an allow-list of built-in role and policy IDs.
+- `terraform-plan.yml` uploads the binary plan as an artifact and prints the full plan. In a public repository any signed-in GitHub user can download that artifact, and masking does not apply inside it. Before the new tenant is connected, the plan file moves to the state account and the log shows only the change summary.
+
+**The learning tenant.** Removing things there cannot be undone, so the operator runs each step after reading a destroy plan:
+
+1. Delete the CI service principal's client secret, then the service principal, then the `ARM_*` secrets in GitHub. This comes first because it is the only live Azure credential this repository uses, and only CI uses it.
+2. Run `terraform plan -destroy` for the landing zone from the workstation, read it, then destroy. Delete the state account last, since the destroy needs it.
+3. Keep the tenant if it is still useful for learning. Otherwise cancel the subscription, and delete the tenant once the subscription is gone.
+
+No data moves across. Sealed Secrets, Cloudflare and the homelab do not depend on the old tenant.
 
 ### Ephemeral AKS flow
 
@@ -160,16 +186,16 @@ The work sits inside the 24-month roadmap's phases rather than beside them. The 
 
 | Step | When | Scope | Closes |
 |---|---|---|---|
-| 1. Close the holes | Now | Empty keys rejected; LiteLLM master key; images refreshed and pinned; Redis removed; `main` protected; MFA restored; Actions pinned by SHA; Proxmox version recorded | C-01, C-03 (part), C-07, C-31 to C-34 |
+| 1. Close the holes | Now | Empty keys rejected; LiteLLM master key; images refreshed and pinned; Redis removed; Terraform CI backend settings; old CI credential revoked and learning-tenant resources removed; `main` protected; MFA restored; Actions pinned by SHA; Proxmox version recorded | C-01, C-03 (part), C-07, C-31 to C-35 |
 | 2. Hosts | Months 1–3 (Layer 1) | One hardening role; Packer image; Ollama in its own VM; docs fixes from #29 | C-05, C-09 to C-11, C-15, C-22, C-23, C-29 |
-| 3. Cloud base | Months 4–6 (Layer 2) | Trust resource group; repair Terraform CI; OIDC; providers to 5.x; budget; Key Vault; issuer account; landing-zone fixes | C-02, C-16, C-18, C-26, C-27, C-30, C-35 |
+| 3. Cloud base | Months 4–6 (Layer 2) | [New tenant and bootstrap](#new-azure-tenant) first; trust resource group; private plan output; OIDC; providers to 5.x; budget; Key Vault; issuer account; landing-zone fixes | C-02, C-16, C-18, C-26, C-27, C-30 |
 | 4. Cluster | Months 7–10 (Layer 5A) | Talos + Cilium; self-managed Argo CD; External Secrets; Proxmox CSI; Velero; watchdog alert; timed restore; retire k3s | C-08, C-12 to C-14, C-17, C-24, C-25, C-28 |
 | 5. Gateway | Months 11–14 (Layer 3) | Go gateway replaces FastAPI; build, sign, verify | C-03, C-04, C-06, C-20, C-21 |
 | 6. Observability | Months 15–17 (Layer 4) | Collector, Loki, Tempo, SLO alerts, reusing #31 | — |
 | 7. Cloud clusters | Months 18–19 (Layer 5B) | Ephemeral AKS flow | — |
 | 8. Stateful | Months 20–22 (Layer 6) | CloudNativePG failover, archiving to Azure Blob | — |
 
-k3s stays in service until step 4. That is acceptable because it holds no persistent data and step 1 closes the exposed holes.
+The new tenant waits for step 3 because nothing before it needs Azure, and an empty tenant is one more thing to guard. k3s stays in service until step 4. That is acceptable because it holds no persistent data and step 1 closes the exposed holes.
 
 ## Open pull requests
 
@@ -189,12 +215,13 @@ The roadmap needs these edits when it is re-based on this repository:
 - Work happens in this repository, not in a new `platform-bridge` repository.
 - Quarterly upgrade windows need about 32 hours.
 
-## Not changed by this document
+## Accepted: identifiers in Git history
 
-Git history still holds identifiers (see C-19). None is a live secret on its own, but removing them needs a force-push and is left to the operator.
+Git history still holds the learning tenant's identifiers (see C-19). The operator accepted this on 21 December 2026, because the platform moves to a new tenant. History is not rewritten. The old CI credential is revoked in step 1, so the identifiers lead to nothing in use here.
 
 ## Sources
 
 - Lifecycles: [Talos](https://docs.siderolabs.com/talos/v1.14/getting-started/support-matrix), [Talos upgrades](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/upgrading-talos), [Kubernetes](https://kubernetes.io/releases/), [Cilium](https://docs.cilium.io/en/stable/network/kubernetes/compatibility/), [Argo CD](https://argo-cd.readthedocs.io/en/stable/developer-guide/release-process-and-cadence/), [External Secrets](https://external-secrets.io/latest/introduction/stability-support/), [Proxmox VE](https://endoflife.date/proxmox-ve), [AKS](https://learn.microsoft.com/azure/aks/supported-kubernetes-versions), [kubenet](https://learn.microsoft.com/azure/aks/configure-kubenet)
 - Tools: [azurerm 5.0 guide](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/guides/5.0-upgrade-guide.html.markdown), [Kyverno migration](https://kyverno.io/docs/guides/migration-to-cel/), [Proxmox CSI snapshots](https://github.com/sergelogvinov/proxmox-csi-plugin/blob/main/docs/volumesnapshot.md), [Velero file-level backup](https://velero.io/docs/v1.19/file-system-backup/), [LiteLLM settings](https://docs.litellm.ai/docs/proxy/config_settings)
+- Tenant: [create a tenant](https://learn.microsoft.com/entra/fundamentals/create-new-tenant), [subscription transfer impact](https://learn.microsoft.com/azure/role-based-access-control/transfer-subscription), [security defaults](https://learn.microsoft.com/entra/fundamentals/security-defaults), [delete a tenant](https://learn.microsoft.com/entra/identity/users/directory-delete-howto)
 - Azure and GitHub: [budgets](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets), [Automation pricing](https://learn.microsoft.com/azure/automation/overview), [AKS outbound rules](https://learn.microsoft.com/azure/aks/outbound-rules-control-egress), [Contributor role](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/privileged), [GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
