@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+pythonpath = ["app"]
 markers = [
     "live: hits real upstream providers (e.g. OpenAI) via LiteLLM. Skipped by default; opt in with `pytest -m live`. Requires OPENAI_API_KEY in .env.",
 ]

@@ -1,0 +1,42 @@
+name: Gateway Tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "k8s/workloads/llm-gateway/app/**"
+      - "k8s/workloads/llm-gateway/tests/unit/**"
+      - "k8s/workloads/llm-gateway/pyproject.toml"
+      - ".github/workflows/gateway-tests.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: k8s/workloads/llm-gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same Python minor version as app/Dockerfile.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # requirements-dev.txt is left out on purpose: it pulls in the LiteLLM SDK,
+      # which only the opt-in live suite needs.
+      - name: Install dependencies
+        run: pip install -r app/requirements.txt "pytest>=8.0,<9.0" "pytest-asyncio>=0.23,<1.0"
+
+      - name: Run unit tests
+        run: python -m pytest tests/unit
