@@ -1,13 +1,56 @@
 # Security scanning jobs for the GitLab pipeline, included from .gitlab-ci.yml.
 #
-# Owned by the security scanning work (Semgrep). Seeded with GitLab's secret
-# detection template so the include resolves; Semgrep jobs go here, in stage
-# `security`. Jobs here must stay read-only and hold no infrastructure credentials
-# (see the one-applier rule in .gitlab-ci.yml).
+# Decision record: docs/adr/ADR-029-security-scanning.md
+# Jobs here stay read-only and hold no infrastructure credentials (see the
+# one-applier rule in .gitlab-ci.yml and ADR-028).
+#
+# The GitLab project is a private mirror, so unlike the public GitHub workflow,
+# job logs here may show full findings. Reports are also kept as job artifacts
+# for 30 days; the Security dashboard that would render them needs GitLab
+# Ultimate, so on the Free tier open the artifact or the job log.
 
 include:
+  # Gitleaks-based secret detection. Free tier: report artifact only.
   - template: Jobs/Secret-Detection.gitlab-ci.yml
 
 secret_detection:
   stage: security
   needs: []
+
+semgrep:
+  stage: security
+  needs: []
+  # Same version as .github/workflows/security-scan.yml. Renovate will move both
+  # to a digest pin once it lands (target design, Phase 0).
+  image: semgrep/semgrep:1.190.0
+  variables:
+    GIT_DEPTH: "0" # --baseline-commit needs the default branch's history
+    SEMGREP_CONFIGS: >-
+      --config p/default
+      --config p/python
+      --config p/terraform
+      --config p/kubernetes
+      --config p/dockerfile
+      --config p/github-actions
+      --config .semgrep/rules
+  script:
+    - |
+      set -eu
+      baseline=""
+      if [ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ] && [ "$CI_PIPELINE_SOURCE" != "schedule" ]; then
+        git fetch --quiet origin "$CI_DEFAULT_BRANCH"
+        baseline="--baseline-commit $(git merge-base FETCH_HEAD HEAD)"
+      fi
+      # Branches fail on new findings only; the default branch and schedules report all.
+      fail="--error"
+      [ -z "$baseline" ] && fail=""
+      # shellcheck disable=SC2086
+      semgrep scan $SEMGREP_CONFIGS $baseline $fail --metrics=off \
+        --gitlab-sast-output gl-sast-report.json \
+        --sarif-output semgrep.sarif
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths: [gl-sast-report.json, semgrep.sarif]
+    reports:
+      sast: gl-sast-report.json

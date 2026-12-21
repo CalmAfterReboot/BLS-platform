@@ -1,0 +1,11 @@
+# Replaces Semgrep's built-in ignore list, so its defaults are repeated here.
+:include .gitignore
+
+.git/
+node_modules/
+vendor/
+.terraform/
+*.min.js
+
+# Rule test fixtures deliberately contain the patterns the rules flag.
+.semgrep/rules/
