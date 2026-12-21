@@ -176,6 +176,8 @@ These are estimates, but the added hours match the moved ones, so the roadmap to
 | **Everything at once** | **94 GB** | **25** |
 | k3s, only during the cut-over | 44 GB | 10 |
 
+The management VM and pfSense are not counted, because their sizes are not recorded; add them.
+
 Fifteen vCPUs on six cores is fine while most are idle. It is not fine when several are busy: Ollama uses every core it is given, and etcd loses its leader when it has to wait for a core or a disk. So:
 
 - Ollama is capped at three cores and given a low CPU weight; control planes get a high one. Both are set in OpenTofu.
