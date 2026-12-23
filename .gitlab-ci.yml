@@ -93,7 +93,7 @@ hadolint:
   script:
     - hadolint k8s/workloads/llm-gateway/app/Dockerfile
 
-# ── validate: every root and module under both tools (target design D-01) ───────
+# ── validate: every root and module under both tools ──────────────────────────────
 validate:terraform:
   stage: validate
   extends: .on-iac-change

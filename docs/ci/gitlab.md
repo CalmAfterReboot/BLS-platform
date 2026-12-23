@@ -1,8 +1,7 @@
-# GitLab CI/CD (parallel to GitHub Actions)
+# GitLab checks alongside GitHub
 
-Why it is shaped this way: [ADR-028](../adr/ADR-028-gitlab-ci-parallel.md).
-Short version: GitHub applies, GitLab verifies and builds. GitLab never holds an
-infrastructure credential.
+GitHub applies changes. GitLab checks and builds, and never holds an infrastructure
+credential. The [decision record](../adr/ADR-028-gitlab-ci-parallel.md) explains why.
 
 ```
 GitHub push ──► Actions: terraform-ci / plan / apply   (the only applier)
@@ -14,12 +13,12 @@ GitHub push ──► Actions: terraform-ci / plan / apply   (the only applier)
 
 | Stage | Job | Runs when | What it proves |
 |---|---|---|---|
-| lint | `terraform-fmt`, `tflint` | IaC changed | Formatting and basic Terraform hygiene |
+| lint | `terraform-fmt`, `tflint` | Terraform changed | Formatting and basic Terraform hygiene |
 | lint | `hadolint` | Gateway changed | Dockerfile best practice |
-| validate | `validate:terraform`, `validate:opentofu` | IaC changed | Every root and module under `modules/` and `projects/` validates with both tools, no backend, no credentials (`scripts/ci/tf-validate.sh`) |
+| validate | `validate:terraform`, `validate:opentofu` | Terraform changed | Every root and module under `modules/` and `projects/` validates with both tools, no backend, no credentials (`scripts/ci/tf-validate.sh`) |
 | build | `gateway-image` | Gateway changed | Image builds; on `main` it is pushed to this project's registry as `llm-gateway:<sha>` |
-| security | `checkov` | IaC changed | Same policy as GitHub (`.checkov.yml`: fail on HIGH/CRITICAL) |
-| security | `gateway-image-scan` | Gateway changed | Trivy: no fixable HIGH/CRITICAL CVEs in the built image |
+| security | `checkov` | Terraform changed | Same policy as GitHub (`.checkov.yml`: fails on serious findings) |
+| security | `gateway-image-scan` | Gateway changed | Trivy: no serious, fixable vulnerabilities in the built image |
 | security | `secret_detection` + Semgrep | Every push | Defined in `.gitlab/ci/security.yml` |
 
 Schedules and manual runs (`web`) run every job regardless of what changed.
@@ -43,17 +42,17 @@ The GitLab project already exists (private, created 2026-12-21). Then:
    mirrors itself.
 5. **GitLab may ask for identity verification** before shared runners run the first
    pipeline. That is a one-time account check.
-6. Optional: Build → Pipeline schedules → weekly on `main`, so tool and CVE drift
-   shows up even in quiet weeks.
+6. Optional: Build → Pipeline schedules → weekly on `main`, so new
+   vulnerabilities show up even in quiet weeks.
 
 Nothing to add under GitLab Settings → CI/CD → Variables. If a job ever seems to need
-one, re-read ADR-028 first.
+one, read the [decision record](../adr/ADR-028-gitlab-ci-parallel.md) first.
 
-## Rotating or revoking
+## Replacing or cancelling the token
 
-- Rotate: create a new token, `gh secret set` it, then revoke the old one in GitLab.
-- Kill switch: revoke the token in GitLab, or delete the GitHub secret. The workflow then
-  exits as a no-op with a notice.
+- Replace: create a new token, `gh secret set` it, then revoke the old one in GitLab.
+- Turn it off: revoke the token in GitLab, or delete the GitHub secret. The workflow then
+  does nothing and says so.
 
 ## Cost
 
@@ -62,6 +61,6 @@ are filtered by path, interruptible and time-boxed to 15 minutes.
 
 ## Follow-ups (not in this change)
 
-- `.tflint.hcl` with the azurerm ruleset.
+- `.tflint.hcl` with the Azure rules.
 - GitLab project settings (protection, token expiry policy, schedules) managed as code.
-- Renovate pinning the CI images by digest.
+- Renovate fixing the pipeline images to exact versions.
