@@ -114,7 +114,7 @@ az login --tenant <tenant-id> --use-device-code
 az account set --subscription <subscription-id>
 ```
 
-**CI backend settings** — the workflows read the state location from two repository secrets, `TFSTATE_RESOURCE_GROUP` and `TFSTATE_STORAGE_ACCOUNT`. They are repository secrets, not `production` environment secrets, because the cost job on pull requests has no environment. Without them `terraform init` stops with `secret is not set`.
+**CI backend settings** — the workflows read the state location from two repository secrets, `TFSTATE_RESOURCE_GROUP` and `TFSTATE_STORAGE_ACCOUNT`. They are repository secrets, not `production` environment secrets, because the cost job on pull requests has no environment. Without them the cost estimate is skipped with a notice, and plan and apply stop with `secret is not set`.
 
 **State lock** — if a plan or apply is interrupted (Ctrl+C), the remote state blob remains locked. Force-unlock with the lock ID shown in the error:
 ```bash
