@@ -69,3 +69,15 @@ def test_missing_bearer_scheme_is_rejected(monkeypatch, header):
 
 def test_health_check_needs_no_key(monkeypatch):
     assert build_client(monkeypatch, "alpha").get("/healthz").status_code == 200
+
+
+def test_metrics_need_no_key(monkeypatch):
+    # No route serves it in this app, so 404 means it got past authentication.
+    assert build_client(monkeypatch, "alpha").get("/metrics").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_api_description_needs_a_key(monkeypatch, path):
+    client = build_client(monkeypatch, "alpha")
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"Authorization": "Bearer alpha"}).status_code == 200

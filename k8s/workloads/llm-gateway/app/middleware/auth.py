@@ -27,9 +27,14 @@ def is_valid_key(token: str) -> bool:
     return any([hmac.compare_digest(candidate, key) for key in VALID_KEYS])
 
 
+# The kubelet and Prometheus call these from inside the cluster without a key.
+# Everything else needs one, including the API description pages.
+UNAUTHENTICATED_PATHS = frozenset({"/healthz", "/metrics"})
+
+
 class APIKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        if request.url.path in ["/healthz", "/metrics", "/docs", "/openapi.json"]:
+        if request.url.path in UNAUTHENTICATED_PATHS:
             return await call_next(request)
         auth = request.headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
