@@ -29,9 +29,9 @@ Stack: Terraform, Ansible, GitHub Actions (Checkov + Infracost gates), AKS / k3s
 ## My rules
 1. Production-grade or don't ship it. No toy code on public repos.
 2. Everything in Git. No hardcoded credentials. Mandatory tagging on every Azure resource.
-3. Conventional commits. Pre-commit hooks (terraform fmt, validate, tflint, Checkov) enforced.
+3. Plain titles for commits and pull requests (`docs/conventions.md`). Pre-commit hooks (terraform fmt, validate, tflint, Checkov) enforced.
 4. £60 hard cap on Azure portfolio spend across the 12-week build.
-5. Every architectural decision gets an ADR. Defendable in a mock interview.
+5. Every architectural decision gets a decision record that I can explain and defend.
 6. No destructive operation without explicit confirmation.
 
 ## Instructions for Claude
