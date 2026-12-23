@@ -66,3 +66,11 @@ Found while reviewing the target design against the same commit. C-31 to C-35 ha
 | C-33 | Argo CD and the gateway require MFA at the edge (ADR-012, tunnel runbook) | The MFA requirement was removed; access is an emailed one-time PIN | Cloudflare `main.tf`, operator policy | **Fix code**: Entra ID login with MFA |
 | C-34 | Changes reach the cluster through reviewed pull requests | `main` has no branch protection or ruleset, and Argo CD applies it automatically | GitHub settings | **Fix**: require a pull request and passing checks |
 | C-35 | P1 is applied through CI | PR #15 (24 May) emptied the backend block, and no workflow passes backend settings, so `terraform init` fails. The last successful apply was 27 April 2026 | `projects/01-landing-zone/providers.tf`, `terraform-*.yml` | **Fix code**: pass `-backend-config` from repository secrets |
+
+## Added 23 December 2026
+
+The operator confirmed that the host runs Proxmox VE 9. Medium severity: running machines are not affected, but new ones are.
+
+| # | Docs say | Code does | Where | Resolution |
+|---|---|---|---|---|
+| C-36 | The API token's role needs `VM.Monitor`; the provider is pinned at 0.66.3 | Proxmox 9 removed `VM.Monitor` and replaced it with `VM.GuestAgent.*` permissions, so the documented role cannot be created on this host. The pinned provider was released before Proxmox 9 | `02-k3s-platform/README.md`, `terraform/versions.tf` | **Fix docs and code** in step 2: new role, current provider for new machines |

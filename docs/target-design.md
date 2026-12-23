@@ -1,6 +1,6 @@
 # Target design: verdicts, lifecycle, budget and build order
 
-**Date:** 22 December 2026 (revision 6) · **Status:** Proposed; becomes Accepted when the operator merges it · **Baseline:** [docs/as-built/](as-built/README.md) · **Horizon:** March 2029 (month 28)
+**Date:** 23 December 2026 (revision 6) · **Status:** Proposed; becomes Accepted when the operator merges it · **Baseline:** [docs/as-built/](as-built/README.md) · **Horizon:** March 2029 (month 28)
 
 The platform is one long-lived Talos cluster on Proxmox, rebuilt from Git, with Azure used for state, secrets, backups and short AKS sessions. Every decision in the [decision register](as-built/02-decision-register.md) has one verdict below, chosen on merit and not on what is already built. A superseding ADR is written in the step that implements each change.
 
@@ -375,7 +375,7 @@ Checked 21 December 2026. Versions show where things stand, not what to install 
 
 | Component | In the repo | Current | Window that matters | Action |
 |---|---|---|---|---|
-| Proxmox VE | Not recorded | 9.3 | 8 ended 31 Aug 2026. 9 is supported for about three years from Aug 2025, which ends before month 28 | Record the host version and hardware now; upgrade if on 8. Plan 9 to 10 around mid-2028 |
+| Proxmox VE | Not recorded in code; the operator confirms 9 | 9.3 | 9 is supported for about three years from Aug 2025, which ends before month 28 | Apply updates to reach the current 9.x. Plan 9 to 10 around mid-2028 |
 | Kubernetes | Unpinned k3s | 1.38 | About 14 months per minor | Pin k3s now and upgrade it once or twice before month 16, or it falls out of support. Then two to three minors a year |
 | Talos | — | 1.14 | Community support ends when the next minor ships, about every four months | Step through each minor; do not skip |
 | Cilium | — | 1.20 | Tested on Kubernetes 1.33–1.36 today | Usually sets the Kubernetes ceiling |
@@ -384,7 +384,7 @@ Checked 21 December 2026. Versions show where things stand, not what to install 
 | AKS | kubenet | — | 12 months per version | Pick a supported version per session |
 | azurerm | 3.x | 5.16 | Two majors behind; the 6.0 guide is already published | Go straight to 5.x. It drops the `metric` block this repo uses and stops registering resource providers by default |
 | Cloudflare provider | 4.52 | 5.30 | One major behind | Move with D-12; expect resource renames |
-| bpg/proxmox | 0.66.3 | 0.127 | Pre-1.0, so minors can break | Move during the cluster rebuild |
+| bpg/proxmox | 0.66.3 | 0.127 | Pre-1.0, so minors can break. 0.66.3 is older than Proxmox 9; the current provider targets 9 | **Use the current version for every new machine, from step 2.** Leave the k3s root on 0.66.3 and do not apply it; it is deleted with k3s. If it has to change first, upgrade the provider and read the plan before applying |
 
 ### Compatibility rule
 
@@ -467,8 +467,8 @@ The work follows the phases of the 28-month roadmap. **Azure architecture and id
 
 | Step | When | Scope | Closes |
 |---|---|---|---|
-| 1. Close the holes | Now | Empty keys rejected; LiteLLM master key; images refreshed and pinned; Redis removed; Terraform CI backend settings; old CI credential revoked and the old landing zone destroyed; `main` protected; MFA restored; Actions pinned by SHA; k3s pinned; Proxmox version recorded | C-01, C-03 (part), C-07, C-31 to C-35 |
-| 2. Hosts | Months 1–3 | [New tenant and bootstrap](#new-azure-tenant); Proxmox and Cloudflare state moved, old state account deleted; workstation protection, before the new tenant's first administrator signs in; Ansible roles with Molecule; Ubuntu template; private pipeline and runner; Proxmox host role and verified TLS; Ollama in its own VM; docs fixes from #29 | C-05, C-09 to C-11, C-15, C-22, C-23, C-29 |
+| 1. Close the holes | Now | Empty keys rejected; LiteLLM master key; images refreshed and pinned; Redis removed; Terraform CI backend settings; old CI credential revoked and the old landing zone destroyed; `main` protected; MFA restored; Actions pinned by SHA; k3s pinned; Proxmox updated to the current 9.x | C-01, C-03 (part), C-07, C-31 to C-35 |
+| 2. Hosts | Months 1–3 | [New tenant and bootstrap](#new-azure-tenant); Proxmox and Cloudflare state moved, old state account deleted; workstation protection, before the new tenant's first administrator signs in; Ansible roles with Molecule; Ubuntu template; private pipeline and runner; Proxmox host role, a scoped token using Proxmox 9 permission names, and verified TLS; Ollama in its own VM; docs fixes from #29 | C-05, C-09 to C-11, C-15, C-22, C-23, C-29, C-36 |
 | 3. Azure network | Months 4–6 | Trust resource group; private plan output; OIDC; providers to 5.x; budget; Key Vault; landing-zone fixes; hub firewall and private endpoint sessions with the timer | C-02, C-16, C-18, C-26, C-27, C-30 |
 | 4. Identity | Months 7–9 | Lab domain by Ansible; Cloud Sync; Conditional Access; PIM; emergency access; one SLO with a burn-rate alert on the existing Prometheus | — |
 | 5. Managed Kubernetes | Months 10–12 | First AKS sessions; Azure DevOps plan pipeline; patching, drift checks and GitHub settings in code; whole-document review | — |
@@ -512,5 +512,6 @@ Git history still holds the learning tenant's identifiers (see C-19). The operat
 - Tenant: [create a tenant](https://learn.microsoft.com/entra/fundamentals/create-new-tenant), [subscription transfer impact](https://learn.microsoft.com/azure/role-based-access-control/transfer-subscription), [security defaults](https://learn.microsoft.com/entra/fundamentals/security-defaults), [delete a tenant](https://learn.microsoft.com/entra/identity/users/directory-delete-howto)
 - Identity: [Conditional Access licences](https://learn.microsoft.com/entra/identity/conditional-access/overview#license-requirements), [PIM licences and expiry](https://learn.microsoft.com/entra/id-governance/licensing-fundamentals#privileged-identity-management), [Entra prices](https://www.microsoft.com/en-gb/security/business/microsoft-entra-pricing), [emergency access accounts](https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access), [Cloud Sync limits](https://learn.microsoft.com/entra/identity/hybrid/cloud-sync/reference-cloud-sync-faq)
 - Network: [Azure Firewall tiers](https://learn.microsoft.com/azure/firewall/features-by-sku), [Virtual WAN pricing](https://learn.microsoft.com/azure/virtual-wan/pricing-concepts)
+- Proxmox 9: [`VM.Monitor` removed](https://github.com/proxmox/pve-access-control/blob/master/debian/changelog), [provider compatibility](https://github.com/bpg/terraform-provider-proxmox#compatibility)
 - Automation: [Proxmox unattended install](https://pve.proxmox.com/wiki/Automated_Installation), [pfSense collection](https://github.com/pfsensible/core), [GitHub provider](https://github.com/integrations/terraform-provider-github), [self-hosted runner security](https://docs.github.com/en/actions/reference/security/secure-use), [environments by plan](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [runner pricing](https://github.blog/changelog/2025-12-16-coming-soon-simpler-pricing-and-a-better-experience-for-github-actions/)
 - Azure and GitHub: [budgets](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets), [Automation pricing](https://learn.microsoft.com/azure/automation/overview), [AKS outbound rules](https://learn.microsoft.com/azure/aks/outbound-rules-control-egress), [Contributor role](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/privileged), [GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
