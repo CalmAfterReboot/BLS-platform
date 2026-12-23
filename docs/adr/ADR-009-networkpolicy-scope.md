@@ -168,3 +168,9 @@ curl -s http://localhost:9090/api/v1/targets \
 # Run the live OpenAI verification suite committed under
 # k8s/workloads/llm-gateway/tests/live/; expect green.
 ```
+
+## Amendment — 2026-12-21
+
+Redis was removed from the chart (see the ADR-008 amendment). `redis-policy`
+and the LiteLLM egress rule to port 6379 went with it, so the set is now three
+policies. The scope decision is unchanged.

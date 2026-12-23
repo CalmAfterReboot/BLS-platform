@@ -28,8 +28,3 @@ data:
     general_settings:
       disable_spend_logs: true
       disable_reset_budget: true
-    cache:
-      type: redis
-      host: redis-service
-      port: 6379
-      ttl: 3600

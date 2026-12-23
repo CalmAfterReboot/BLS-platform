@@ -34,7 +34,7 @@ Three keys are sealed:
 
 | Key | Used by |
 |---|---|
-| `litellm-master-key` | `deployment-gateway.yaml` env var (forwarded by the FastAPI proxy as `Authorization: Bearer …` when calling the in-cluster LiteLLM service) |
+| `litellm-master-key` | `deployment-gateway.yaml` env var (forwarded by the FastAPI proxy as `Authorization: Bearer …` when calling the in-cluster LiteLLM service) and `deployment-litellm.yaml` env var (the only key LiteLLM accepts) |
 | `bls-api-keys` | `deployment-gateway.yaml` env var, validated by `app/middleware/auth.py` for every inbound non-`/healthz`/`/metrics` request |
 | `ollama-endpoint` | `deployment-litellm.yaml` env var, substituted into the LiteLLM configmap via `api_base: os.environ/OLLAMA_ENDPOINT` |
 
@@ -234,8 +234,8 @@ test inputs and a sanitised view of the gateway's response envelope.
 
 ## SDK / proxy version drift
 
-The deployed LiteLLM proxy container in `templates/deployment-litellm.yaml`
-is pinned to `ghcr.io/berriai/litellm:main-latest`, while the live test
+The deployed LiteLLM proxy container is pinned by digest in
+[`values.yaml`](values.yaml) (v1.114.2), while the live test
 suite pins the LiteLLM Python SDK to `>=1.40,<2.0` in
 [`requirements-dev.txt`](requirements-dev.txt). These can diverge.
 

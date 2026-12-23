@@ -33,16 +33,14 @@ caller (Bearer token) ──▶ FastAPI proxy ──▶ LiteLLM router ──▶
 | Layer | Component | Responsibility |
 |---|---|---|
 | Edge | FastAPI proxy (`app/`) | Bearer-token auth, request validation, forwards to LiteLLM. Has no model knowledge. |
-| Routing | LiteLLM (proxy mode) | Provider selection, retries, response caching, normalises every backend to the OpenAI dialect. |
-| Cache | Redis | Exact-match response cache for LiteLLM. Sized at 64Mi — present from day one so adding semantic caching later is configuration, not a topology change. |
+| Routing | LiteLLM (proxy mode) | Provider selection, retries, normalises every backend to the OpenAI dialect. |
 | Backend (homelab) | Ollama on Proxmox host | Runs open models (llama3.2, mistral, deepseek-r1) natively, outside Kubernetes, to avoid container memory ceilings. Reached at `<homelab-ollama-host>:11434`. |
 | Backend (cloud) | Azure OpenAI, DeepSeek API | Reached via LiteLLM provider drivers. |
 | Observability | ServiceMonitor → kube-prometheus-stack | Scrapes `/metrics` on the FastAPI service every 30s. See P5 README (WU-6, coming in Week 3). |
 
-Three separate Deployments, not one, because the lifecycles diverge:
-the gateway image is rebuilt by CI on every `app/**` change, LiteLLM is
-upgraded by changing one image tag, and Redis is a stable dependency
-that should not restart when either of the other two does.
+Two separate Deployments, not one, because the lifecycles diverge: the
+gateway image is rebuilt by CI on every `app/**` change, and LiteLLM is
+upgraded by changing one pinned image reference in `values.yaml`.
 
 ## Chart structure
 
@@ -54,8 +52,7 @@ k8s/workloads/llm-gateway/
 │   ├── configmap-litellm.yaml      # LiteLLM model_list + router_settings
 │   ├── deployment-gateway.yaml     # FastAPI proxy Deployment
 │   ├── deployment-litellm.yaml     # LiteLLM Deployment (memory limit 2Gi — see "things to know")
-│   ├── deployment-redis.yaml       # Redis Deployment
-│   ├── service-{gateway,litellm,redis}.yaml  # ClusterIP services
+│   ├── service-{gateway,litellm}.yaml  # ClusterIP services
 │   ├── ingress.yaml                # Traefik ingress (k3s) — host `llm-gateway.local`
 │   ├── secret.yaml                 # Bootstrap secret (placeholder values — WU-4 replaces this)
 │   └── servicemonitor-gateway.yaml # Prometheus scrape target
@@ -116,7 +113,7 @@ After ArgoCD reports `Synced / Healthy`:
 ```bash
 # 1. Pods up
 kubectl get pods -n llm-gateway
-#   Expect: llm-gateway-*, litellm-*, redis-* all 1/1 Running
+#   Expect: llm-gateway-* and litellm-* both 1/1 Running
 
 # 2. Smoke test against the FastAPI proxy
 kubectl port-forward -n llm-gateway svc/llm-gateway-service 8080:8000
@@ -134,12 +131,6 @@ curl -s -X POST http://localhost:8080/v1/chat/completions \
 # 3. LiteLLM liveness (unauthenticated — see "things to know" #2)
 kubectl port-forward -n llm-gateway svc/litellm-service 4001:4000
 curl http://localhost:4001/health/liveliness
-
-# 4. Redis
-kubectl exec -n llm-gateway \
-  $(kubectl get pod -n llm-gateway -l app=redis -o jsonpath='{.items[0].metadata.name}') \
-  -- redis-cli ping
-#   Expect: PONG
 ```
 
 A `401` from step 2 means the Bearer token is missing or wrong. A `504`
@@ -210,15 +201,14 @@ not re-discover the same problems.
 2. **LiteLLM probes use `/health/liveliness`, not `/health`.** With a
    master key configured, `/health` requires auth and unauthenticated
    Kubernetes probes get `401`. `/health/liveliness` is explicitly
-   unauthenticated and is the right probe target. The master key was
-   later removed entirely (see #3) but the probe choice still stands.
+   unauthenticated and is the right probe target.
 
-3. **`master_key` is removed from LiteLLM `general_settings`.** Setting
-   `master_key` in LiteLLM activates database mode (it expects
-   `DATABASE_URL` pointing at PostgreSQL for spend logs). That is the
-   wrong architecture here — authentication happens at the FastAPI edge,
-   LiteLLM is only reachable in-cluster, and there is no PostgreSQL.
-   Removing the master key is architecturally correct, not a workaround.
+3. **LiteLLM needs `LITELLM_MASTER_KEY`, but no database.** Current
+   releases refuse to start without a master key. An earlier version of
+   this chart left it out, on the belief that it forces database mode.
+   It does not: without `DATABASE_URL`, LiteLLM accepts the master key
+   and rejects everything else. The Deployment reads the key from
+   `llm-gateway-secrets`, the same entry the gateway sends.
 
 4. **The bootstrap `secret.yaml` is a known gap.** Placeholder API keys
    are committed in plaintext because the Deployments reference Secret
