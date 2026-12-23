@@ -1,46 +1,40 @@
-# ADR-021 — k3s with embedded etcd and kube-vip, installed by hand
+# k3s with a built-in database and a shared address, installed by hand
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built) |
-| **Date** | 2026-05 (decision); 2026-12-16 (recorded) |
-| **Project** | BLS Project 2 — k3s HA Platform on Proxmox |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** May 2026 · **Recorded:** 16 December 2026 · **Project:** 2, home cluster
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
-ADR-004 covers how the VMs are created and hardened. It stops at the operating system. The choice of Kubernetes distribution, datastore and control-plane endpoint was never recorded.
+An [earlier record](../../02-k3s-platform/docs/adr/ADR-004-proxmox-provisioning-approach.md) covers how the virtual machines are created and hardened. It stops at the operating system. The choice of Kubernetes was never recorded.
 
 ## Decision
 
-- **Distribution:** k3s, three server nodes and two agents.
-- **Datastore:** embedded etcd (`--cluster-init` on the first server, others join).
-- **API endpoint:** a kube-vip static pod on the control planes advertising a VIP over ARP; the VIP and first node IP are in `--tls-san`.
-- **Ingress:** bundled Traefik disabled (`--disable traefik`). ServiceLB is left at its default.
-- **Install method:** by hand, with `curl -sfL https://get.k3s.io | sh -s - server …` and a hand-written kube-vip manifest (`02-k3s-platform/README.md`, issues 6–8). The k3s version is not pinned; kube-vip uses `:latest`.
+- **Kubernetes:** k3s, with three control machines and two workers.
+- **Database:** the etcd that comes with k3s (`--cluster-init`).
+- **Address:** kube-vip gives the control machines one shared address.
+- **Ingress:** the Traefik that comes with k3s is off.
+- **Installation:** by hand, with commands from `02-k3s-platform/README.md`. Neither k3s nor kube-vip has a fixed version.
 
-## Rationale
+## Reasons
 
-- k3s gives an HA control plane in one binary with a footprint that fits the homelab (concept-tool mapping).
-- Embedded etcd allows three-node quorum and snapshot/restore without running a separate etcd. *(to confirm)*
-- kube-vip provides a stable API address without an external load balancer. *(to confirm)*
-- Traefik disabled because nothing needed an in-cluster ingress once access moved to port-forward and later the Cloudflare tunnel. *(to confirm)*
+- k3s gives three control machines in one small program, which suits a home lab.
+- The built-in database can lose one machine and can be backed up, without running a separate one. *(to confirm)*
+- kube-vip gives a stable address without a load balancer. *(to confirm)*
+- Nothing needed Traefik once access moved to the Cloudflare tunnel. *(to confirm)*
 
 ## Alternatives considered
 
-- **kubeadm** — not recorded. *(to confirm)* It is the distribution the CKA exam uses.
-- **Talos** — not recorded. Proposed in the December 2026 roadmap.
-- **Managed only (AKS)** — rejected by ADR-002 on cost.
+- **kubeadm:** not recorded. *(to confirm)*
+- **Talos:** not recorded. The [target design](../target-design.md) chooses it.
+- **Azure Kubernetes Service only:** [rejected on cost](ADR-002-homelab-over-cloud-only.md).
 
 ## Consequences
 
-- The cluster cannot be rebuilt from Git alone. The README commands are the only record, and they install whatever k3s version is current on the day.
-- No etcd snapshot schedule is configured in the repo, so the recovery path in issue 6 was a full reinstall.
-- An `Ingress` with class `traefik` in the gateway chart routes nothing.
+- The cluster cannot be rebuilt from Git. The commands are the only record, and they install whatever version is current that day.
+- The cluster database is not backed up on a schedule, so the last recovery was a full reinstall.
+- The gateway's Traefik route does nothing.
 
 ## Review trigger
 
-The next cluster rebuild. Codify the install (Ansible role or `k3s-ansible`), pin the version, and schedule etcd snapshots before then.
+The next cluster rebuild. Before then: put the installation in code, fix the versions, and schedule backups.

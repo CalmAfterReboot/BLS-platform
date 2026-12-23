@@ -1,41 +1,35 @@
-# ADR-027 — Landing-zone network shape and guardrails
+# Shape and rules of the landing zone network
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built) |
-| **Date** | 2026-04 (decision); 2026-12-16 (recorded) |
-| **Project** | BLS Project 1 — Azure Landing Zone |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** April 2026 · **Recorded:** 16 December 2026 · **Project:** 1, Azure landing zone
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
-The landing zone defines the network and policy baseline that later Azure work would sit on. Several shape decisions in `modules/networking` and `modules/security` have no record.
+The landing zone sets the network and policy that later Azure work builds on. Several choices in `modules/networking` and `modules/security` have no record.
 
-## Decision (as built)
+## Decision
 
-- **Address plan:** hub `10.0.0.0/16`, spoke `10.1.0.0/16`, bidirectional peering.
-- **Reserved subnets:** `GatewaySubnet` (/27) and `AzureFirewallSubnet` (/26) created empty, so a VPN gateway or Azure Firewall can be added later without re-addressing. The hub peering sets `allow_gateway_transit = true` in advance.
-- **NSGs:** management and workload subnets deny all inbound **and** outbound at priority 4096; Terraform ignores later rule changes (`ignore_changes = [security_rule]`).
-- **Policy:** at resource-group scope, Allowed locations (UK South, UK West) and Require a tag on resources (`environment`, `managed_by`). The tag policy's effect is **Deny**, not Audit as the Terraform descriptions say.
-- **Diagnostics:** VNet metrics and NSG logs to one Log Analytics workspace (30 days), created inside the networking module.
+- **Addresses:** hub `10.0.0.0/16` and spoke `10.1.0.0/16`, linked both ways.
+- **Reserved subnets:** `GatewaySubnet` (/27) and `AzureFirewallSubnet` (/26) exist but are empty. `allow_gateway_transit` is already on.
+- **Network security groups:** all traffic in **and out** is blocked. Terraform ignores later rule changes (`ignore_changes = [security_rule]`).
+- **Policy:** only UK South and UK West are allowed, and `environment` and `managed_by` tags are required. The tag policy **refuses** untagged resources, although its description says it audits them.
+- **Logs:** network metrics and security group logs go to one workspace for 30 days.
 
-## Rationale
+## Reasons
 
-- Reserving the special subnets avoids a disruptive re-plan when hybrid connectivity arrives. *(to confirm)*
-- Deny-all both ways makes every allowed flow an explicit decision. *(to confirm)*
-- `ignore_changes` on rules lets rules be added out of band during experiments without Terraform reverting them. *(to confirm — this is the reading of the code, not a recorded reason)*
-- RG-scope policy keeps the blast radius of a policy mistake to this project. *(to confirm)*
+- Reserving the subnets avoids changing addresses later. *(to confirm)*
+- Blocking everything makes each allowed flow a decision. *(to confirm)*
+- Ignoring rule changes allows experiments in the portal without Terraform undoing them. *(to confirm)*
+- Policy on one resource group limits the damage from a mistake. *(to confirm)*
 
 ## Consequences
 
-- Rule drift is invisible: a rule opened in the portal never appears in `terraform plan` or the drift job, which undercuts "deny by default" as a reviewable property. Consider removing `ignore_changes` and managing rules as separate `azurerm_network_security_rule` resources.
-- Deny-all outbound means anything placed in the spoke has no egress until rules are added.
-- The Deny tag policy blocks creation of untagged resources in the RG, including from the portal.
-- `modules/observability` duplicates the workspace and is unused; `modules/compute` is empty.
+- A rule opened in the portal never appears in a plan, which weakens "blocked by default". Consider tracking each rule in Terraform.
+- Nothing in the spoke can reach anything until rules are added.
+- Untagged resources cannot be created in the resource group, even in the portal.
+- `modules/observability` repeats the log workspace and is unused. `modules/compute` is empty.
 
 ## Review trigger
 
-First workload placed in the spoke, or first hybrid connection.
+The first workload in the spoke, or the first connection to another network.

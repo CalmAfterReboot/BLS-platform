@@ -1,130 +1,129 @@
-# 01 — Component inventory
+# Inventory
 
-> Read from the repository at commit `a5e7efa` (30 May 2026). Evidence levels (**Code**, **Manual**, **Claimed**, **Unknown**) are defined in [README.md](README.md).
+> Read from the repository at commit `a5e7efa` (30 May 2026). The [introduction](README.md#evidence-levels) explains the evidence levels.
 
 ## Summary
 
 | Project | Built from Git? | Main gap |
 |---|---|---|
-| P1 Azure landing zone | Yes — Terraform | Two unused modules; CI uses a client secret, not OIDC |
-| P2 k3s HA cluster | VMs yes; cluster no | k3s, kube-vip and Argo CD were installed by hand, unpinned |
-| P3 Multi-cluster GitOps | ApplicationSet yes; AKS registration no | AKS is torn down; cluster registration is manual |
-| P4 LLM gateway | Yes — Helm via Argo CD | Mutable image tags; root container; only Ollama models configured |
-| P5 Observability + secrets | Yes — Argo CD | No persistent storage; Alertmanager off by decision |
-| P6 Public access (stream A) | Yes — Terraform + Argo CD | Argo CD server HTTP mode not in Git |
+| 1. Azure landing zone | Yes, with Terraform | Two unused modules; pipelines sign in with a stored password |
+| 2. Home cluster | Virtual machines yes, cluster no | k3s, kube-vip and Argo CD were installed by hand, with no fixed version |
+| 3. Several clusters from one repository | Workload delivery yes, cluster registration no | The Azure cluster is gone and was registered by hand |
+| 4. Language model gateway | Yes, with Helm and Argo CD | Image tags that move; container runs as root; only local models configured |
+| 5. Monitoring and secrets | Yes, with Argo CD | Nothing is stored permanently; alerts are off by decision |
+| 6. Public access | Yes, with Terraform and Argo CD | One Argo CD server setting is not in Git |
 
-## P1 — Azure landing zone
+## Project 1: Azure landing zone
 
-Path: `projects/01-landing-zone/`, `modules/`. Backend: `azurerm` (partial config, values in a git-ignored `.tfbackend`). Provider `azurerm ~> 3.100`.
-
-| Component | Detail | Evidence |
-|---|---|---|
-| Resource group | `bls-landing-zone-dev-rg`, `uksouth`, default tags `environment`, `project`, `owner`, `managed_by` | Code |
-| Hub VNet | `10.0.0.0/16`; subnets `GatewaySubnet` /27, `AzureFirewallSubnet` /26, `ManagementSubnet` /24. No gateway or firewall is deployed into the reserved subnets | Code |
-| Spoke VNet | `10.1.0.0/16`; `WorkloadSubnet` /24 | Code |
-| Peering | Hub↔spoke, forwarded traffic allowed, `allow_gateway_transit = true` on the hub side (no gateway exists) | Code |
-| NSGs | Management and workload: deny-all inbound **and outbound** at priority 4096. `lifecycle { ignore_changes = [security_rule] }` on both | Code |
-| Log Analytics | `PerGB2018`, 30-day retention, created inside the **networking** module | Code |
-| Diagnostics | VNet metrics and NSG event/rule-counter logs to Log Analytics | Code |
-| Azure Policy | At resource-group scope: Allowed locations (`uksouth`, `ukwest`); **Require a tag on resources** for `environment` and `managed_by`. The built-in definition's effect is **Deny**; the Terraform descriptions say "Audits" | Code |
-| RBAC | Optional Contributor and Reader assignments at RG scope, by object ID | Code |
-| `modules/observability` | A second Log Analytics module with daily quota and ingestion settings. **Not referenced** by any root module | Code (unused) |
-| `modules/compute` | Empty (`main.tf` has no resources) | Code (empty) |
-| Live state | Whether the landing zone is still deployed and billing | Unknown |
-
-## P2 — k3s HA cluster on Proxmox
-
-Paths: `02-k3s-platform/`, `ansible/` (a second copy of the hardening role).
+Paths: `projects/01-landing-zone/`, `modules/`. State is in Azure Storage, with its settings in a file Git ignores. Azure provider `~> 3.100`.
 
 | Component | Detail | Evidence |
 |---|---|---|
-| Proxmox host | 128 GB RAM, 6-core Xeon (ADR-002) | Claimed |
-| VMs | `bpg/proxmox 0.66.3`; full clones of template VM 9000 (Ubuntu 24.04 cloud-init); 3 control planes (2 vCPU, 4 GB, 32 GB) and 2 workers (2 vCPU, 16 GB, 80 GB); `on_boot = true`; VLAN-tagged NIC; static IPs via cloud-init | Code |
-| Provider auth | API token plus **root SSH password**; `insecure = true` (self-signed Proxmox certificate) | Code |
-| Template VM 9000 | How it was built is not in the repo | Manual |
-| Inventory | `scripts/generate-inventory.sh` renders Ansible inventory from Terraform outputs | Code |
-| Node hardening | Ansible `node-hardening` role: packages, SSH, UFW, sysctl, auditd, fail2ban, chrony, limits. **Two copies** (`ansible/` and `02-k3s-platform/ansible/`) that have diverged in `defaults`, `auditd`, `ntp` and `packages` | Code (duplicated) |
-| k3s | Installed with `curl get.k3s.io \| sh` using `--cluster-init` (embedded etcd), `--tls-san` for the VIP, `--disable traefik`. Version not pinned | Manual (README commands) |
-| kube-vip | Static-pod manifest written by hand on control-01, image `ghcr.io/kube-vip/kube-vip:latest` | Manual |
-| Argo CD | `kubectl apply` of the upstream `stable/manifests/install.yaml` (unpinned). The diagram says "installed via Helm" | Manual |
-| Longhorn | Listed in CLAUDE.md for P2. No manifest, Application or README step found | Claimed |
-| Backups | No etcd snapshot schedule, Velero or volume backup in the repo | Not present |
+| Resource group | `bls-landing-zone-dev-rg` in UK South, tagged `environment`, `project`, `owner`, `managed_by` | Code |
+| Hub network | `10.0.0.0/16`, with subnets for a gateway (/27), a firewall (/26) and management (/24). No gateway or firewall exists | Code |
+| Spoke network | `10.1.0.0/16`, with one workload subnet (/24) | Code |
+| Link between them | Both ways, with forwarded traffic allowed. The hub offers `allow_gateway_transit`, although it has no gateway | Code |
+| Network security groups | Management and workload subnets block all traffic in **and out**. Terraform ignores later rule changes (`ignore_changes = [security_rule]`) | Code |
+| Logs | One Log Analytics workspace, kept for 30 days, created inside the **networking** module. It receives network metrics and security group logs | Code |
+| Azure Policy | Only UK regions allowed; `environment` and `managed_by` tags required. The tag policy **refuses** untagged resources, although its description says it audits them | Code |
+| Access roles | Optional Contributor and Reader on the resource group | Code |
+| `modules/observability` | A second Log Analytics module that nothing uses | Code (unused) |
+| `modules/compute` | Empty | Code (empty) |
+| Live state | Whether the landing zone still exists and costs money | Unknown |
 
-## P3 — Multi-cluster GitOps
+## Project 2: home cluster on Proxmox
+
+Paths: `02-k3s-platform/`, and `ansible/`, which holds a second copy of the hardening role.
+
+| Component | Detail | Evidence |
+|---|---|---|
+| Proxmox host | 128 GB of memory, 6-core Xeon | Claimed |
+| Virtual machines | Proxmox provider 0.66.3. Copies of template 9000 (Ubuntu 24.04): three control machines (2 processors, 4 GB, 32 GB disk) and two workers (2 processors, 16 GB, 80 GB disk), with fixed addresses | Code |
+| Sign-in to Proxmox | A token plus the **root password**. The host's certificate is not checked (`insecure = true`) | Code |
+| Template 9000 | How it was built is not recorded | Manual |
+| Machine list | `scripts/generate-inventory.sh` builds the Ansible list from Terraform output | Code |
+| Hardening | The Ansible `node-hardening` role. Its **two copies** now differ in `defaults`, `auditd`, `ntp` and `packages` | Code (duplicated) |
+| k3s | Installed from `get.k3s.io` with a built-in etcd database, a shared address, and Traefik off. No fixed version | Manual |
+| kube-vip | Written by hand on the first control machine, using the `latest` image | Manual |
+| Argo CD | Installed with `kubectl apply` from the moving `stable` file. The diagram says Helm | Manual |
+| Longhorn | Listed in `CLAUDE.md`. No files or steps found | Claimed |
+| Backups | None for the cluster database or volumes | Not present |
+
+## Project 3: several clusters from one repository
 
 Paths: `k8s/apps/app-of-apps.yaml`, `03-aks-multicluster/`.
 
 | Component | Detail | Evidence |
 |---|---|---|
-| ApplicationSet `bls-workloads` | Matrix of a Git directory generator (`k8s/workloads/*`) and a `clusters: {}` generator: every workload folder goes to **every** registered cluster. Excludes `cloudflared`, `argocd-config`, and two folders that do not exist (`otel-collector`, `gatekeeper-constraints`). `project: default`, automated prune + self-heal, `CreateNamespace=true`, `targetRevision: HEAD` | Code |
-| Workloads it generates | `podinfo`, `llm-gateway`, `monitoring` (holds only the Grafana admin SealedSecret) | Code |
-| AKS | `bls-aks-demo` in its own RG `rg-bls-aks-demo`: 1 × `Standard_D2pls_v6`, kubenet, system-assigned identity, Free tier by default. Not attached to the P1 hub VNet | Code |
-| AKS registration in Argo CD | `argocd cluster add` by hand (README) | Manual |
-| Live state | AKS torn down for cost; ADR-007 recorded dangling registrations | Unknown |
+| ApplicationSet `bls-workloads` | Sends every folder in `k8s/workloads/` to **every** registered cluster, and keeps them in step automatically. Skips `cloudflared`, `argocd-config`, and two folders that do not exist | Code |
+| Workloads | `podinfo`, `llm-gateway`, and `monitoring`, which holds only the Grafana password | Code |
+| Azure Kubernetes Service | `bls-aks-demo` in its own resource group: one small node on the older `kubenet` network. Not connected to the landing zone | Code |
+| Registration in Argo CD | `argocd cluster add`, by hand | Manual |
+| Live state | Removed to save money. The May 2026 plan noted leftover registrations | Unknown |
 
-## P4 — LLM gateway
+## Project 4: language model gateway
 
-Path: `k8s/workloads/llm-gateway/` (Helm chart, deployed by the ApplicationSet).
-
-| Component | Detail | Evidence |
-|---|---|---|
-| Gateway | FastAPI 0.111, Bearer-key middleware, `/v1/chat/completions` proxy to LiteLLM, `prometheus-fastapi-instrumentator`. New `httpx.AsyncClient` per request; `stream` accepted but not supported. Image `ghcr.io/calmafterreboot/bls-llm-gateway:latest` | Code |
-| Container | Single-stage `python:3.11-slim`, no `USER` (runs as root), `uvicorn --workers 2`. No `securityContext` in the chart | Code |
-| LiteLLM | `ghcr.io/berriai/litellm:main-latest`; models `ollama/llama3.2`, `ollama/mistral`, `ollama/deepseek-r1:7b` only; `least-busy` routing, 2 retries, 120 s timeout; Redis cache TTL 3600 s | Code |
-| Redis | `redis:7-alpine`, one replica, no persistence, no auth (NetworkPolicy restricts clients to LiteLLM) | Code |
-| Ollama | Runs natively on the Proxmox host, outside Kubernetes; endpoint is sealed into the secret | Claimed (ADR-008) |
-| Cloud providers | README and alert text name Azure OpenAI and DeepSeek. Neither is in the LiteLLM config | Claimed |
-| Failover evidence | `docs/verification/*.json` (23 May): a local pytest run of the LiteLLM SDK against OpenAI, not a request through the deployed gateway | Code (test) |
-| Secrets | SealedSecret `llm-gateway-secrets`, strict scope: `bls-api-keys`, `litellm-master-key`, `ollama-endpoint` | Code |
-| NetworkPolicy | Default deny; gateway ← Prometheus and cloudflared on 8000, gateway → LiteLLM and DNS; LiteLLM → Redis, DNS, and any non-cluster IP on 443 and 11434; Redis → DNS | Code |
-| Ingress | Traefik `Ingress` for `llm-gateway.local`; Traefik is disabled on the cluster, so it routes nothing | Code (orphaned) |
-| Alerts | PrometheusRule: `LLMGatewayDown`, `LLMGatewayHighErrorRate` (5xx > 5 %), `LLMGatewayHighLatency` (fast-path p99 > 1 s) | Code |
-| Image build | `build-gateway.yaml` pushes `:latest` and `:<sha>` to GHCR on changes under `app/` | Code |
-
-## P5 — Observability and secrets
+Path: `k8s/workloads/llm-gateway/`.
 
 | Component | Detail | Evidence |
 |---|---|---|
-| kube-prometheus-stack | Argo CD multi-source Application, chart pinned `84.5.0`, values in `05-observability-security/values/` | Code |
-| Prometheus | 1 replica, 7-day / 5 GB retention, **no persistent volume** (`storageSpec: {}`), selects all ServiceMonitors and rules cluster-wide | Code |
-| Grafana | Admin from SealedSecret, persistence off, sign-up off | Code |
-| Alertmanager | Disabled (ADR-010) | Code |
-| k3s control-plane scraping | Scheduler, controller-manager, etcd, kube-proxy scraping off | Code |
-| Sealed Secrets | Chart `2.18.5`, controller in `sealed-secrets`; key backup and restart test in the runbook; full restore on a fresh cluster untested | Code + Manual |
+| Gateway | FastAPI 0.111. Checks a key, then passes `/v1/chat/completions` to LiteLLM. Accepts a request to stream but does not support it. Runs the moving `latest` image | Code |
+| Container | Python 3.11, runs as root, two worker processes, no security settings in the chart | Code |
+| LiteLLM | Runs the moving `main-latest` image. Three local models: `llama3.2`, `mistral`, `deepseek-r1:7b`. Two retries, 120-second limit | Code |
+| Redis | One copy, nothing stored on disk, no password. Only LiteLLM may reach it | Code |
+| Ollama | Runs on the Proxmox host, outside Kubernetes | Claimed |
+| Cloud models | The documentation names Azure OpenAI and DeepSeek. Neither is configured | Claimed |
+| Failover evidence | `docs/verification/*.json`: a local test of the LiteLLM library against OpenAI, not a request through the gateway | Code (test) |
+| Secrets | One sealed secret holds the gateway keys, the LiteLLM key and the Ollama address | Code |
+| Network rules | Everything blocked, then listed exceptions between the gateway, LiteLLM, Redis, Prometheus and the Cloudflare connector | Code |
+| Ingress | A Traefik route for `llm-gateway.local`. Traefik is off, so it does nothing | Code (orphaned) |
+| Alerts | Gateway down, high error rate, slow answers | Code |
+| Image build | `build-gateway.yaml` publishes to the GitHub container registry when `app/` changes | Code |
 
-## P6 — Public access (stream A)
+## Project 5: monitoring and secrets
 
 | Component | Detail | Evidence |
 |---|---|---|
-| Cloudflare Terraform | `projects/06-platform-hardening/terraform/cloudflare/`: tunnel (`config_src = "cloudflare"`), remote ingress rules, proxied CNAMEs, Access applications and policies. Provider `~> 4.52`. Tunnel secret from `random_id`, so it is in Terraform state | Code |
-| cloudflared | 2 replicas, pinned `2026.5.0`, non-root, read-only root FS, all capabilities dropped, anti-affinity, egress limited to Cloudflare edge and three namespaces. Argo CD Application with auto-sync **off** | Code |
-| Routes | `grafana.`, `argocd.`, `gateway.bluelayersystems.com` | Code |
-| Argo CD read-only account | `viewonly` account and RBAC role in `k8s/workloads/argocd-config/` (excluded from the ApplicationSet, so applied by hand) | Code + Manual |
-| Argo CD HTTP mode | cloudflared targets `argocd-server:80`; the 30 May fix for the redirect loop implies `server.insecure`, which is not in the repo | Manual |
-| P6 remainder | Gatekeeper, Azure OpenAI, GCP, site widget (CLAUDE.md) | Claimed (not started) |
+| Prometheus and Grafana | The `kube-prometheus-stack` chart, fixed at 84.5.0, deployed by Argo CD | Code |
+| Prometheus | One copy, keeps 7 days or 5 GB, **no permanent storage** | Code |
+| Grafana | Administrator password from a sealed secret, nothing stored, sign-up off | Code |
+| Alertmanager | Off, by decision | Code |
+| Control machine metrics | Off | Code |
+| Sealed Secrets | Chart 2.18.5. The guide covers key backup and a restart test. A full restore on a new cluster is untested | Code and Manual |
 
-## CI/CD and repo tooling
+## Project 6: public access
 
-| Workflow / tool | What it does | Auth | Evidence |
+| Component | Detail | Evidence |
+|---|---|---|
+| Cloudflare | Tunnel, routes, public names and access rules in Terraform. Provider `~> 4.52`. The tunnel's secret is in Terraform state | Code |
+| Cloudflare connector | Two copies, fixed at 2026.5.0, no root, read-only disk, limited network. Argo CD does **not** update it automatically | Code |
+| Routes | Grafana, Argo CD and the gateway, under `bluelayersystems.com` | Code |
+| Argo CD read-only account | `viewonly`, in `k8s/workloads/argocd-config/`, applied by hand | Code and Manual |
+| Argo CD without its own encryption | The connector talks to port 80, which needs `server.insecure`. That setting is not in the repository | Manual |
+| The rest | Gatekeeper, Azure OpenAI, Google Cloud and a website widget, listed in `CLAUDE.md` | Claimed (not started) |
+
+## Pipelines and checks
+
+| Workflow or tool | What it does | Signs in with | Evidence |
 |---|---|---|---|
-| `terraform-ci.yml` | On PRs touching `modules/**`, `projects/**`: fmt, validate, Checkov (soft-fail, hard-fail on HIGH/CRITICAL), Infracost on same-repo PRs | Service principal **client secret** | Code |
-| `terraform-plan.yml` | On push to `main`: plan `projects/01-landing-zone`, upload artefact | Client secret, `environment: production` | Code |
-| `terraform-apply.yml` | After a successful plan run, or manual dispatch with `APPLY`; `environment: production` | Client secret | Code |
-| `build-gateway.yaml` | Build and push gateway image to GHCR | `GITHUB_TOKEN` | Code |
-| `render-diagrams.yml` | Render Python `diagrams` sources and commit PNGs | `GITHUB_TOKEN` | Code |
-| Pre-commit | Whitespace/YAML checks, detect-private-key, detect-secrets (baseline), ruff on tests only, terraform fmt/validate/Checkov, hadolint | Local | Code |
-| Not present | tflint, Trivy, Semgrep, unit tests for the gateway app, any E2E test (all named in CLAUDE.md or the brief) | — | Claimed |
+| `terraform-ci.yml` | On pull requests: format, validate, Checkov, cost estimate | A stored Azure password | Code |
+| `terraform-plan.yml` | On `main`: plans the landing zone and uploads the plan | A stored Azure password | Code |
+| `terraform-apply.yml` | After a plan, or by hand, with approval | A stored Azure password | Code |
+| `build-gateway.yaml` | Builds and publishes the gateway image | GitHub's own token | Code |
+| `render-diagrams.yml` | Draws the diagrams and commits the pictures | GitHub's own token | Code |
+| Checks before each commit | Formatting, private keys, secrets, Terraform, Dockerfile | Nothing | Code |
+| Not present | TFLint, Trivy, Semgrep, gateway unit tests, end-to-end tests. All are named in the documents | | Claimed |
 
-Terraform for P2, P3 and the Cloudflare stack is applied from a workstation; only P1 runs through CI.
+Only the landing zone runs through a pipeline. Everything else is applied from a workstation.
 
-## Unmerged work: open pull requests
+## Older open pull requests
 
-Three pull requests from 25–28 May 2026 are still open. None of their content is on `main`, so none of it is counted above. Each also adds ADRs that use numbers 011, 013, 014, 015 and 016; this baseline's retrospective ADRs start at 020 to avoid a clash.
+Three pull requests from May 2026 are still open. Nothing in them is on `main`, so nothing in them is counted above. They use decision record numbers 11 and 13 to 16, so the records written afterwards start at 20.
 
-| PR | Opened | What it adds | Size | Effect on this baseline |
-|---|---|---|---|---|
-| [#29](https://github.com/CalmAfterReboot/BLS-platform/pull/29) `p6/0` scope-honesty pass | 25 May | A reference LLM gateway under `projects/04-llm-gateway-reference/` with provider abstraction, mock provider, unit tests; ADR-011 (gateway implementation choice); CLAUDE.md and P2 README edits | +1,899 / 38 files | Would resolve part of C-04 (app unit tests) and C-06 (failover evidence location) |
-| [#31](https://github.com/CalmAfterReboot/BLS-platform/pull/31) `p6/2` OpenTelemetry + Loki + Tempo | 28 May | OTel Collector, Loki, Tempo Applications; gateway tracing; ADR-013, ADR-014 | +1,125 / 21 files | Explains the `otel-collector` exclusion in C-24 |
-| [#32](https://github.com/CalmAfterReboot/BLS-platform/pull/32) `p6/3` digest pinning + Gatekeeper | 28 May | Image digest pinning, Renovate, Gatekeeper and constraints; ADR-015, ADR-016 | +930 / 12 files | Would supersede ADR-023 (image tags) and resolve C-03 in part; explains the `gatekeeper-constraints` exclusion in C-24 |
+| Pull request | What it adds | Effect |
+|---|---|---|
+| [Reference gateway](https://github.com/CalmAfterReboot/BLS-platform/pull/29) (25 May) | A second gateway with a fake provider and unit tests; documentation corrections | Partly covers the missing tests and the failover evidence |
+| [Tracing and logs](https://github.com/CalmAfterReboot/BLS-platform/pull/31) (28 May) | OpenTelemetry Collector, Loki, Tempo | Explains why `otel-collector` is skipped |
+| [Exact image versions and Gatekeeper](https://github.com/CalmAfterReboot/BLS-platform/pull/32) (28 May) | Fixed image versions, Renovate, Gatekeeper | Partly covers moving image tags; explains why `gatekeeper-constraints` is skipped |
 
-Decide for each: rebase and merge, or close with a note. Left open, they are the largest source of drift between what the repo claims and what `main` runs.
+The [target design](../target-design.md#older-pull-requests) says what to do with each.

@@ -1,76 +1,76 @@
-# 03 — Docs versus code: contradictions register
+# Where the documents and the code disagree
 
-> Every place where a document (README, ADR, CLAUDE.md, bridge document, diagram, project brief) says one thing and the code at `a5e7efa` does another. Ranked by what a reviewer or attacker would find first. Each row proposes a resolution: **fix code**, **fix docs**, or **decide** (operator call). Nothing here has been changed yet.
+> Every place where a document says one thing and the code at commit `a5e7efa` does another. **Step** is the step of the [build order](../target-design.md#build-order) that closes it. Nothing is fixed in this list itself.
 
-## Severity key
+"The brief" is the original project brief from April 2026, which is not in this repository.
 
-| Severity | Meaning |
-|---|---|
-| High | A security weakness, or a public claim an interviewer can disprove in under five minutes |
-| Medium | Reproducibility or reliability gap, or a claim that overstates the build |
-| Low | Stale wording, naming or housekeeping |
+## Most serious
 
-## High
+A security weakness, or a public claim that anyone reading the repository can disprove quickly.
 
-| # | Docs say | Code does | Where | Resolution |
-|---|---|---|---|---|
-| C-01 | Gateway Bearer auth is backend layer 2 of the defence chain (ADR-012) | `set(os.getenv("BLS_API_KEYS","").split(","))` contains `""` when the variable is unset or ends in a comma; `Authorization: Bearer ` with an empty token then passes. `/metrics` and `/docs` skip auth entirely | `llm-gateway/app/middleware/auth.py` | **Fix code**: drop empty keys, fail start-up with no keys, `hmac.compare_digest`, test for the empty token |
-| C-02 | OIDC, "zero secrets" (project brief, bridge document) | All three Terraform workflows use `ARM_CLIENT_SECRET` | `.github/workflows/terraform-*.yml` | **Fix code** per [ADR-024](../adr/ADR-024-ci-azure-authentication.md) |
-| C-03 | Images tagged by git SHA, never `latest`; multi-stage, non-root image (brief) | Chart deploys `bls-llm-gateway:latest` and `litellm:main-latest`; Dockerfile is single-stage and runs as root; no `securityContext` on gateway, LiteLLM or Redis | `llm-gateway/values.yaml`, `app/Dockerfile`, `templates/deployment-*.yaml` | **Fix code** per [ADR-023](../adr/ADR-023-image-registry-and-tagging.md); copy cloudflared's `securityContext` |
-| C-04 | Pipeline gates: Semgrep SAST, Trivy, unit + integration + E2E tests; pre-commit runs tflint (CLAUDE.md, brief) | None of Semgrep, Trivy, tflint or app unit tests run anywhere; ruff covers `tests/` only | `CLAUDE.md`, `.pre-commit-config.yaml`, workflows | **Decide**: add the gates, or remove the claims. Removing is one line each |
-| C-05 | "3 of 6 projects complete"; repo link and tree show `BLS-DevOps` | P4 and P5 built (tags `v0.4.0`, `v0.5.0`); repo is `BLS-platform` | `README.md` | **Fix docs** |
-| C-06 | Gateway backends include Azure OpenAI and DeepSeek; failover is verified | Deployed LiteLLM config lists three Ollama models only. Failover evidence is a local SDK test against OpenAI, not a request through the deployed gateway | `llm-gateway/README.md`, `templates/configmap-litellm.yaml`, `docs/verification/` | **Fix docs** to say what was tested, or **fix code** by adding a cloud model with a fallback |
-| C-07 | Actions pinned (v2 roadmap cites the March 2026 Trivy action compromise) | Every `uses:` is pinned by tag (`@v4`, `@v3`, `@v5`) | All five workflows | **Fix code**: `pinact run` |
+| | The documents say | The code does | Where | Fix | Step |
+|---|---|---|---|---|---|
+| 1 | The gateway's key check is the second layer of defence | A blank key is accepted when the key list is empty or ends in a comma. `/metrics` and `/docs` need no key | `llm-gateway/app/middleware/auth.py` | Drop blank keys, refuse to start without a key, compare safely, test it | 1 |
+| 2 | Pipelines hold no secrets | All three Terraform workflows use a stored password, `ARM_CLIENT_SECRET` | `.github/workflows/terraform-*.yml` | [Short-lived tokens](../adr/ADR-024-ci-azure-authentication.md) | 3 |
+| 3 | Images use exact versions and do not run as root | The gateway runs `latest`, LiteLLM runs `main-latest`, and the containers run as root | `llm-gateway/values.yaml`, `app/Dockerfile`, `templates/` | [Exact versions](../adr/ADR-023-image-registry-and-tagging.md), and the security settings the Cloudflare connector already has | 1 and 8 |
+| 4 | Pipelines run Semgrep, Trivy, TFLint and unit, integration and end-to-end tests | None of them run | `CLAUDE.md`, `.pre-commit-config.yaml` | Add the checks, or remove the claims | 8 |
+| 5 | "3 of 6 projects complete", in a repository called `BLS-DevOps` | Five are built, in `BLS-platform` | `README.md` | Correct the documents | 2 |
+| 6 | The gateway uses Azure OpenAI and DeepSeek, and failover is verified | Only three local models are configured. The failover test did not go through the gateway | `llm-gateway/README.md`, `docs/verification/` | Say what was tested, or add a cloud model as a fallback | 8 |
+| 7 | Pipeline actions are fixed to exact versions | Every action uses a tag, which can move | All workflows | Use exact commits | 1 |
 
 ## Medium
 
-| # | Docs say | Code does | Where | Resolution |
-|---|---|---|---|---|
-| C-08 | P2 includes Longhorn (CLAUDE.md) | No Longhorn manifest, Application or install step. Prometheus and Grafana run without persistent volumes | `CLAUDE.md`, `kube-prometheus-stack.yaml` | **Fix docs**; see [ADR-022](../adr/ADR-022-ephemeral-observability-storage.md) |
-| C-09 | One `node-hardening` role | Two copies (`ansible/` and `02-k3s-platform/ansible/`) that differ in `defaults`, `auditd`, `ntp`, `packages` | Both role paths | **Decide** which is canonical; delete the other in its own PR |
-| C-10 | Hardening runs with `ansible_connection: local` on the node (ADR-003) | Generated inventory connects over SSH as `ansible` from a control host | ADR-003, `generate-inventory.sh` | **Fix docs**: amend ADR-003 |
-| C-11 | NetworkPolicy gateway ingress from Prometheus only (ADR-009) | Also allows ingress from the `cloudflared` namespace (added 30 May) | ADR-009, `networkpolicies.yaml` | **Fix docs**: addendum to ADR-009 |
-| C-12 | Argo CD "installed via Helm" (diagram 03) | Installed with `kubectl apply` of the unpinned `stable` manifest | `docs/diagrams/03-k3s-ha-cluster.py`, P2 README | **Fix docs**; record version; see [ADR-026](../adr/ADR-026-argocd-bootstrap-outside-git.md) |
-| C-13 | Tunnel ingress defined in Terraform (ADR-012) | Terraform sets `config_src = "cloudflare"` with remote ingress rules, and the cloudflared chart also ships a local `ingress:` config. Two sources of truth for the same routes | Cloudflare `main.tf`, cloudflared `configmap.yaml` | **Decide** one owner; verify which one cloudflared actually uses |
-| C-14 | Argo CD server served over the tunnel | cloudflared targets `argocd-server:80`; the redirect-loop fix implies `server.insecure: "true"`, which is not in Git | cloudflared `values.yaml`; commit `fix(p6.1)` of 30 May | **Fix code**: commit the `argocd-cmd-params-cm` change |
-| C-15 | Tagging policy "audits" missing tags | Built-in definition `871b6d14…` is **Require a tag on resources**, effect **Deny** ([Microsoft Learn](https://learn.microsoft.com/azure/governance/policy/samples/built-in-policies#tags)) | `modules/security/main.tf` descriptions | **Fix docs** (the Deny behaviour is the stronger claim) |
-| C-16 | Every NSG rule reviewed in Terraform | `ignore_changes = [security_rule]` means rule changes in the portal never show in a plan | `modules/networking/main.tf` | **Decide**; see [ADR-027](../adr/ADR-027-landing-zone-network-shape.md) |
-| C-17 | Argo CD cascade-deletes Application resources | `monitoring.yaml` and `sealed-secrets.yaml` use finalizer `resources-finalizer.argocd.io`; Argo CD's finalizer is `resources-finalizer.argocd.argoproj.io` (cloudflared uses that one). An unrecognised finalizer is never removed, so deleting those Applications would hang | `k8s/apps/monitoring.yaml`, `sealed-secrets.yaml` | **Fix code**, after confirming on the cluster |
-| C-18 | Checkov fails the build on HIGH/CRITICAL | Checkov only knows severities when connected to the Prisma Cloud platform; without an API key, `hard-fail-on` may never trigger and every finding soft-fails | `.checkov.yml` | **Verify** with a deliberate HIGH finding; switch to explicit `check:` lists if confirmed |
-| C-19 | Scrub of Azure IDs and homelab IPs (#14, #15) | Removed from `HEAD` only; history still holds subscription and tenant IDs, private ranges, storage-account names, and two dev placeholder keys | `git log -p` | **Accepted** 21 Dec 2026: the tenant was for learning and the platform moves to a [new one](../target-design.md#new-azure-tenant). History is not rewritten |
-| C-20 | Gateway metrics drive the error-rate and latency alerts | `uvicorn --workers 2` without Prometheus multiprocess mode: each scrape sees one worker's counters, so rates jump between workers | `app/Dockerfile`, `main.py` | **Fix code**: one worker per pod and scale replicas, or multiprocess mode |
-| C-21 | `stream: bool` accepted on `/v1/chat/completions` | Handler calls `resp.json()`, so a streaming request fails | `routers/completions.py` | **Fix code** or reject `stream=true` with 400 |
+Something that cannot be rebuilt or relied on, or a claim that says more than was built.
 
-## Low
+| | The documents say | The code does | Where | Fix | Step |
+|---|---|---|---|---|---|
+| 8 | The home cluster has Longhorn storage | No trace of it. Prometheus and Grafana keep nothing | `CLAUDE.md` | Correct the documents; see [monitoring storage](../adr/ADR-022-ephemeral-observability-storage.md) | 6 |
+| 9 | There is one hardening role | There are two, and they differ | `ansible/`, `02-k3s-platform/ansible/` | Keep one, delete the other | 2 |
+| 10 | Hardening runs on each machine itself | It connects over SSH from another machine | `generate-inventory.sh` | Correct the Ansible decision record | 2 |
+| 11 | Only Prometheus can reach the gateway | The Cloudflare connector can too, since 30 May | `networkpolicies.yaml` | Correct the network rules record | 2 |
+| 12 | Argo CD was installed with Helm | It was installed with `kubectl apply`, with no fixed version | `docs/diagrams/03-k3s-ha-cluster.py` | Correct the diagram and [record the version](../adr/ADR-026-argocd-bootstrap-outside-git.md) | 6 |
+| 13 | The tunnel's routes are defined in Terraform | They are defined in Terraform and again in the connector's chart | Cloudflare `main.tf`, connector `configmap.yaml` | Keep one, after checking which is used | 6 |
+| 14 | Argo CD is served through the tunnel | That needs `server.insecure`, which is not in Git | connector `values.yaml` | Put the setting in Git | 6 |
+| 15 | The tag policy audits missing tags | It [refuses](https://learn.microsoft.com/azure/governance/policy/samples/built-in-policies#tags) untagged resources | `modules/security/main.tf` | Correct the description | 2 |
+| 16 | Every firewall rule is reviewed in Terraform | Terraform ignores rule changes made elsewhere | `modules/networking/main.tf` | [Track the rules](../adr/ADR-027-landing-zone-network-shape.md) | 3 |
+| 17 | Argo CD cleans up when an application is deleted | Two applications use `resources-finalizer.argocd.io`. The correct name is `resources-finalizer.argocd.argoproj.io`, so deleting them would hang | `k8s/apps/monitoring.yaml`, `sealed-secrets.yaml` | Correct the name, after checking on the cluster | 6 |
+| 18 | Checkov fails the build on serious findings | It knows how serious a finding is only when connected to a paid service, so it may never fail | `.checkov.yml` | Test with a deliberate finding, then list the checks by name | 3 |
+| 19 | Azure identifiers and home addresses were removed | They were removed from the current files only. Git history still has them, and two old test keys | Git history | **Accepted** on 21 December 2026: they belong to a tenant used for learning, and the platform moves to a [new one](../target-design.md#new-azure-tenant) | |
+| 20 | Gateway metrics drive the alerts | Two worker processes each keep their own counts, so the numbers jump between them | `app/Dockerfile`, `main.py` | One process for each pod | 8 |
+| 21 | The gateway accepts `stream` | A streaming request fails | `routers/completions.py` | Support it, or refuse it clearly | 8 |
 
-| # | Docs say | Code does | Where | Resolution |
-|---|---|---|---|---|
-| C-22 | Tenant isolation: adversarial RLS tests (CLAUDE.md) | There is no tenant data or database in the repo | `CLAUDE.md` | **Fix docs**: remove |
-| C-23 | Marketing lines ("Spotify, Netflix, Google"; "runs live in production-like environments") | — | `README.md` | **Fix docs** |
-| C-24 | ApplicationSet excludes `otel-collector`, `gatekeeper-constraints` | Neither folder exists on `main`; both come from open PRs #31 and #32 | `app-of-apps.yaml` | Resolves itself when those PRs merge or close |
-| C-25 | Traefik ingress for the gateway | Traefik is disabled; the Ingress object routes nothing | `templates/ingress.yaml` | **Fix code**: `ingress.enabled: false` |
-| C-26 | `modules/observability` and `modules/compute` are part of P1 | Neither is used; `compute` is empty | `modules/` | **Decide**: delete or wire in |
-| C-27 | Hub supports gateway transit | `allow_gateway_transit = true` with no gateway deployed | `modules/networking/main.tf` | **Fix docs** (note in ADR-027) |
-| C-28 | One source of truth for the repo | Argo CD sources mix `targetRevision: HEAD` and `main`, and URLs with and without `.git` | `k8s/apps/*.yaml` | **Fix code**: one canonical URL and revision |
-| C-29 | AZ-104 passed (brief, April) | ADR-007 (May) says in progress | Brief, ADR-007 | **Fix docs** with the true status |
-| C-30 | Azure cap £50 (brief), £60 (ADR-002, Plan-v4) | No budget resource in Terraform | ADR-002, brief | **Decide** one figure; add `azurerm_consumption_budget_resource_group` |
+## Minor
 
-## Added 21 December 2026
+Old wording and tidying.
 
-Found while reviewing the target design against the same commit. C-31 to C-35 have the severity of the High table. C-31 and C-32 were reproduced locally with the current release, not on the cluster.
+| | The documents say | The code does | Where | Fix | Step |
+|---|---|---|---|---|---|
+| 22 | Tests keep tenants' data apart | There is no tenant data and no database | `CLAUDE.md` | Remove the claim | 2 |
+| 23 | Comparisons with large companies, and "production-like" | Nothing supports them | `README.md` | Remove them | 2 |
+| 24 | Two folders are skipped when deploying | Neither exists on `main`; both belong to older open pull requests | `app-of-apps.yaml` | Closes with those pull requests | 6 |
+| 25 | The gateway has a Traefik route | Traefik is off | `templates/ingress.yaml` | Turn the route off | 6 |
+| 26 | `modules/observability` and `modules/compute` are part of the landing zone | Neither is used, and one is empty | `modules/` | Delete them | 3 |
+| 27 | The hub shares its gateway | It has no gateway | `modules/networking/main.tf` | Remove the setting | 3 |
+| 28 | One source for everything Argo CD deploys | Its sources mix two branch names and two spellings of the address | `k8s/apps/*.yaml` | Use one of each | 6 |
+| 29 | Two documents give different dates for the same milestone | | The brief, the May 2026 plan | Correct the older one | 2 |
+| 30 | Azure is limited to £50, or £60 | No budget exists in code | The brief, the home first record | Choose one figure and add a budget | 3 |
 
-| # | Docs say | Code does | Where | Resolution |
-|---|---|---|---|---|
-| C-31 | Removing LiteLLM's `master_key` is "architecturally correct", because a key would need PostgreSQL (gateway README, note 3) | Tested on LiteLLM 1.114.2: without a key the proxy refuses to start; with a key and no database it starts, accepts the key and rejects others. The chart deploys `main-latest` without a key, so the next fresh image pull should fail | `templates/deployment-litellm.yaml`, `templates/configmap-litellm.yaml` | **Fix code** and the README note: pass `LITELLM_MASTER_KEY` to the LiteLLM pod |
-| C-32 | Redis caches LLM responses (ADR-008, gateway README) | The config uses a top-level `cache:` key, which LiteLLM ignores. Tested on 1.114.2: the cache is never initialised | `templates/configmap-litellm.yaml` | **Fix code**: remove Redis |
-| C-33 | Argo CD and the gateway require MFA at the edge (ADR-012, tunnel runbook) | The MFA requirement was removed; access is an emailed one-time PIN | Cloudflare `main.tf`, operator policy | **Fix code**: Entra ID login with MFA |
-| C-34 | Changes reach the cluster through reviewed pull requests | `main` has no branch protection or ruleset, and Argo CD applies it automatically | GitHub settings | **Fix**: require a pull request and passing checks |
-| C-35 | P1 is applied through CI | PR #15 (24 May) emptied the backend block, and no workflow passes backend settings, so `terraform init` fails. The last successful apply was 27 April 2026 | `projects/01-landing-zone/providers.tf`, `terraform-*.yml` | **Fix code**: pass `-backend-config` from repository secrets |
+## Found on 21 December 2026
 
-## Added 23 December 2026
+As serious as the first table. The two LiteLLM rows were reproduced locally with version 1.114.2, not on the cluster.
 
-The operator confirmed that the host runs Proxmox VE 9. Medium severity: running machines are not affected, but new ones are.
+| | The documents say | The code does | Where | Fix | Step |
+|---|---|---|---|---|---|
+| 31 | LiteLLM should have no master key, because a key would need a database | Without a key it refuses to start. With a key and no database it starts, accepts the key and refuses others | `templates/deployment-litellm.yaml` | Give LiteLLM its key | 1 |
+| 32 | Redis stores repeated answers | LiteLLM ignores the setting, so nothing was ever stored | `templates/configmap-litellm.yaml` | Remove Redis | 1 |
+| 33 | Argo CD and the gateway need a second factor at the edge | That was removed. Access needs only an emailed code | Cloudflare `main.tf` | Entra sign-in with a second factor | 1 |
+| 34 | Changes reach the cluster through reviewed pull requests | `main` is not protected, and Argo CD applies it automatically | GitHub settings | Require a pull request and passing checks | 1 |
+| 35 | The landing zone is applied by a pipeline | Since 24 May the workflows do not say where the state is, so they fail. The last successful run was on 27 April 2026 | `providers.tf`, `terraform-*.yml` | Pass the state settings from secrets | 1 |
 
-| # | Docs say | Code does | Where | Resolution |
-|---|---|---|---|---|
-| C-36 | The API token's role needs `VM.Monitor`; the provider is pinned at 0.66.3 | Proxmox 9 removed `VM.Monitor` and replaced it with `VM.GuestAgent.*` permissions, so the documented role cannot be created on this host. The pinned provider was released before Proxmox 9 | `02-k3s-platform/README.md`, `terraform/versions.tf` | **Fix docs and code** in step 2: new role, current provider for new machines |
+## Found on 23 December 2026
+
+The operator confirmed that the host runs Proxmox 9. Running machines are not affected, but new ones are.
+
+| | The documents say | The code does | Where | Fix | Step |
+|---|---|---|---|---|---|
+| 36 | The Proxmox role needs `VM.Monitor`, and the provider is 0.66.3 | Proxmox 9 replaced `VM.Monitor` with `VM.GuestAgent.*`, so the role cannot be created. The provider is older than Proxmox 9 | `02-k3s-platform/README.md`, `terraform/versions.tf` | A new role, and the current provider for new machines | 2 |

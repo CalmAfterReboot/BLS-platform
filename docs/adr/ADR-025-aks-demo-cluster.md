@@ -1,41 +1,35 @@
-# ADR-025 — AKS demo cluster
+# Azure Kubernetes demo cluster
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built) |
-| **Date** | 2026-05-07 (decision); 2026-12-16 (recorded) |
-| **Project** | BLS Project 3 — Multi-Cluster GitOps |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** 7 May 2026 · **Recorded:** 16 December 2026 · **Project:** 3, several clusters from one repository
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
-P3 needed a second, cloud-hosted cluster to prove the matrix ApplicationSet (ADR-005) delivers to more than one cluster, within the £60 Azure cap (ADR-002).
+A second cluster in the cloud was needed to prove that [one repository can deliver to several clusters](ADR-005-applicationset-matrix-pattern.md), within the [£60 Azure limit](ADR-002-homelab-over-cloud-only.md).
 
 ## Decision
 
-`03-aks-multicluster/terraform` creates `bls-aks-demo` in its own resource group `rg-bls-aks-demo` (UK South): one `Standard_D2pls_v6` system node, kubenet networking, system-assigned identity, default (Free) control-plane tier. It is registered in Argo CD by hand (`argocd cluster add`), used for the demo, then destroyed.
+`03-aks-multicluster/terraform` creates `bls-aks-demo` in its own resource group in UK South: one `Standard_D2pls_v6` node, the older `kubenet` network and the free tier. It is registered in Argo CD by hand, used, then destroyed.
 
-## Rationale
+## Reasons
 
-- One small ARM node is the cheapest AKS shape that runs the demo workloads. *(to confirm)*
-- A standalone resource group makes teardown a single `terraform destroy` with no effect on P1. *(to confirm)*
-- The VM size was chosen after a regional quota failure (README "VM quota exhaustion" incident).
+- One small Arm node is the cheapest cluster that runs the demo. *(to confirm)*
+- Its own resource group makes removal one command, with no effect on the landing zone. *(to confirm)*
+- The machine size was chosen after the first choice ran out of quota in the region.
 
 ## Alternatives considered
 
-- **Attach to the P1 spoke VNet with Azure CNI** — planned in the brief (week 6); not built. *(to confirm)*
-- **Keep AKS running** — rejected on cost.
+- **Connect it to the landing zone:** planned, not built. *(to confirm)*
+- **Keep it running:** rejected on cost.
 
 ## Consequences
 
-- P1 and P3 are not connected: the landing zone's hub-spoke network never hosts a workload.
-- No workload identity, OIDC issuer or Key Vault integration, so the Azure-native secrets path was never exercised.
-- After teardown, Argo CD keeps the cluster registration and its Applications show `Unknown` until removed (ADR-007, WU-5).
-- AKS has announced the retirement of kubenet; a rebuild should use Azure CNI Overlay. *(check the retirement date on Microsoft Learn before relying on it)*
+- The landing zone network has never hosted a workload.
+- The cluster has no workload identity and no Key Vault, so Azure's own way of handling secrets was never tried.
+- After removal, Argo CD keeps the registration and shows its applications as `Unknown` until someone deletes it.
+- `kubenet` [retires on 31 March 2028](https://learn.microsoft.com/azure/aks/configure-kubenet). A rebuild should use the overlay network.
 
 ## Review trigger
 
-The next AKS session.
+The next Azure Kubernetes session.

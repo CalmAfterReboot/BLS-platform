@@ -1,44 +1,38 @@
-# ADR-001 — Terraform for all infrastructure, state in Azure Storage
+# Terraform for all infrastructure, with state in Azure Storage
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built) |
-| **Date** | 2026-04 (decision); 2026-12-16 (recorded) |
-| **Project** | Cross-cutting — P1, P2, P3, P6 |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** April 2026 · **Recorded:** 16 December 2026 · **Project:** all
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
-The portfolio provisions resources in three places: Azure (landing zone, AKS), Proxmox (k3s VMs) and Cloudflare (tunnel, DNS, Access). Each needs a declarative tool, remote state and a review path. The diagram source `02-landing-zone-topology.py` already cites an "ADR-001" for this choice; the file did not exist.
+The platform creates things in three places: Azure, Proxmox and Cloudflare. Each needs code that describes the result, shared state, and a way to review changes. A diagram source already mentioned this record, but the file did not exist.
 
 ## Decision
 
-Use Terraform for every infrastructure surface, with the `azurerm` backend (Azure Storage blob, lease-based locking) for all four root modules. Backend values are passed as partial configuration from a git-ignored `*.tfbackend` file. Provider versions: `azurerm ~> 3.100` / `~> 3.110`, `bpg/proxmox 0.66.3`, `cloudflare ~> 4.52`.
+Use Terraform everywhere, with state in Azure Storage. The storage account's name is kept in a file Git ignores. Provider versions: Azure `~> 3.100` and `~> 3.110`, Proxmox `0.66.3`, Cloudflare `~> 4.52`.
 
-Only `projects/01-landing-zone` runs through CI (plan on merge, gated apply). P2, P3 and the Cloudflare stack are applied from the operator's workstation.
+Only `projects/01-landing-zone` runs through a pipeline. The rest is applied from the operator's workstation.
 
-## Rationale
+## Reasons
 
-- One tool and one state backend across three providers keeps the mental model small. *(to confirm)*
-- Azure Storage was already in the subscription and gives native locking without a separate lock table. *(to confirm)*
-- Terraform has the broadest provider coverage, including Proxmox and Cloudflare, which Bicep cannot reach (concept-tool mapping).
+- One tool and one place for state across three providers is simple to work with. *(to confirm)*
+- Azure Storage was already there, and it locks state without anything extra. *(to confirm)*
+- Terraform reaches Proxmox and Cloudflare, which Bicep cannot.
 
 ## Alternatives considered
 
-- **Bicep** — Azure-only; would need a second tool for Proxmox and Cloudflare.
-- **OpenTofu** — drop-in compatible; not chosen. *(to confirm: no record of it being evaluated)*
-- **Local state** — rejected; a workstation is a single point of failure.
+- **Bicep:** Azure only, so a second tool would be needed.
+- **OpenTofu:** compatible, not chosen. *(to confirm: no record that it was considered)*
+- **State on the workstation:** rejected, because losing one machine would lose the state.
 
 ## Consequences
 
-- Easier: one workflow pattern, one backend, one set of pre-commit hooks.
-- Harder: three of four stacks have no CI plan, so their changes are reviewed only by the operator at apply time.
-- The Cloudflare tunnel secret (`random_id`) and Proxmox credentials pass through state; the state container's access control is the real secret boundary.
-- `azurerm` 3.x is a major version behind; an upgrade to 4.x is pending.
+- One way of working and one set of checks.
+- Three of the four sets of code have no plan in a pipeline, so only the operator sees changes before they happen.
+- The Cloudflare tunnel secret and the Proxmox credentials pass through state. Access to the state storage is therefore the real protection for them.
+- The Azure provider is behind by a major version.
 
 ## Review trigger
 
-Adding a second operator, or moving P2/P3/P6 applies into CI.
+A second operator, or moving more of the code into a pipeline.

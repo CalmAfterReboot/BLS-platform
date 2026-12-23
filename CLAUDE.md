@@ -14,7 +14,7 @@
 | P6 | Platform Engineering — OPA/Gatekeeper, Azure OpenAI, GCP Terraform, BLS site widget | In Progress |
 
 ## Engineering Standards
-- Everything in Git. Conventional commits. PRs only, no direct main commits.
+- Everything in Git. Plain titles for commits and pull requests (docs/conventions.md). PRs only, no direct main commits.
 - Pre-commit hooks: terraform fmt, validate, tflint, Checkov, detect-secrets.
 - Pipeline gates: Semgrep SAST, Trivy, unit + integration + E2E tests.
 - Idempotent by default. No destructive ops without explicit confirmation.

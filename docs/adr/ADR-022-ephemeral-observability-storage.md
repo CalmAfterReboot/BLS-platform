@@ -1,40 +1,34 @@
-# ADR-022 — Ephemeral observability storage
+# Monitoring data is not kept
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built) |
-| **Date** | 2026-05-09 (decision); 2026-12-16 (recorded) |
-| **Project** | BLS Project 5 — Observability + Security |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** 9 May 2026 · **Recorded:** 16 December 2026 · **Project:** 5, monitoring and secrets
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
-kube-prometheus-stack (ADR-006) needs somewhere to keep TSDB blocks and Grafana state. CLAUDE.md lists Longhorn for P2, but no storage provisioner is deployed from this repo.
+[Prometheus and Grafana](ADR-006-observability-gitops.md) need somewhere to keep their data. `CLAUDE.md` lists Longhorn, but nothing in this repository installs any storage.
 
 ## Decision
 
-Run Prometheus with `storageSpec: {}` (pod-local `emptyDir`), retention 7 days or 5 GB, and Grafana with `persistence.enabled: false`. Dashboards and data sources come from the chart and Git, not from Grafana's database.
+Prometheus keeps its data inside its pod (`storageSpec: {}`), for 7 days or up to 5 GB. Grafana keeps nothing. Dashboards come from the chart and from Git.
 
-## Rationale
+## Reasons
 
-- Homelab metrics have no audit or capacity-planning value beyond a few days. *(to confirm)*
-- Avoids running and maintaining a distributed block-storage layer on five small VMs. *(to confirm)*
+- Metrics from a home lab have little value after a few days. *(to confirm)*
+- It avoids running a storage system on five small machines. *(to confirm)*
 
 ## Alternatives considered
 
-- **Longhorn PVCs** — named in CLAUDE.md, not deployed.
-- **k3s `local-path` provisioner** — available by default; would survive pod restarts but not node loss. *(to confirm: not evaluated)*
-- **Remote write to Grafana Cloud free tier** — not recorded.
+- **Longhorn volumes:** named in `CLAUDE.md`, not installed.
+- **k3s local storage:** would survive a pod restart but not the loss of a machine. *(to confirm: not considered)*
+- **Sending metrics to Grafana Cloud:** not recorded.
 
 ## Consequences
 
-- Every Prometheus pod restart or reschedule loses all history; the 7-day retention is an upper bound, not a guarantee.
-- Burn-rate alerts over windows longer than the pod's uptime are unreliable.
-- Grafana changes made in the UI are lost on restart, which enforces dashboards-as-code.
+- Every Prometheus restart loses all history, so 7 days is the most it can hold, not a promise.
+- Alerts that look back further than the last restart cannot be trusted.
+- Dashboard changes made by hand are lost, which keeps dashboards in Git.
 
 ## Review trigger
 
-Adding SLOs with multi-day windows, or any alert that must survive a restart.
+Reliability targets measured over several days, or any alert that must survive a restart.

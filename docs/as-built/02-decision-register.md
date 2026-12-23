@@ -1,47 +1,39 @@
-# 02 — Decision register
+# Decision register
 
-> Every design decision found in the repository, documented or not. **Holds?** says whether the code at `a5e7efa` still matches the recorded decision. Retrospective ADRs are new in this baseline; their rationale is partly inferred and marked **(to confirm)**.
+> Every design decision found in the repository. **Still true?** compares the record with the code at commit `a5e7efa`. The [target design](../target-design.md#verdicts) gives a verdict on each, under the same number.
 
-## Summary
+Ten decisions already had a record. Seven still match the code and three have drifted. Nine had none, and were recorded in December 2026 by reading the code.
 
-- 10 decisions already had an ADR. 7 still hold as written; 3 have drifted from the code (ADR-003, ADR-008, ADR-009).
-- 9 decisions had no ADR. They are now recorded as retrospective ADRs: ADR-001 and ADR-020 to ADR-027.
-- 2 retrospective ADRs record a current state that should be superseded: ADR-023 (mutable image tags) and ADR-024 (CI client secret).
-
-## Register
-
-| ID | Decision | ADR | Kind | Holds? | Note |
+| | Decision | Record | Written | Still true? | Note |
 |---|---|---|---|---|---|
-| D-01 | Terraform for all IaC; state in Azure Storage with blob lease locking | [ADR-001](../adr/ADR-001-terraform-azure-remote-state.md) | Retrospective | Yes | P2, P3 and Cloudflare are applied from a workstation, not CI |
-| D-02 | Proxmox homelab for development, Azure only for portfolio deployments | [ADR-002](../adr/ADR-002-homelab-over-cloud-only.md) | Existing | Yes | £60 Azure cap stated here |
-| D-03 | Ansible over cloud-init for node hardening | [ADR-003](../adr/ADR-003-ansible-over-cloud-init.md) | Existing | **Partly** | ADR says `ansible_connection: local` on the node; the generated inventory runs over SSH from a control host |
-| D-04 | Terraform for VM lifecycle, Ansible for config, cloud-init for first user only | [ADR-004](../../02-k3s-platform/docs/adr/ADR-004-proxmox-provisioning-approach.md) | Existing | Yes | The k3s install itself sits outside both tools (see D-13) |
-| D-05 | Matrix ApplicationSet: every workload to every cluster | [ADR-005](../adr/ADR-005-applicationset-matrix-pattern.md) | Existing | Yes | Consequence not in the ADR: SealedSecrets sealed for k3s cannot decrypt on AKS |
-| D-06 | kube-prometheus-stack as a standalone multi-source Application, chart pinned | [ADR-006](../adr/ADR-006-observability-gitops.md) | Existing | Yes | — |
-| D-07 | Plan-v4: monorepo kept, six-week polish-and-position plan | [ADR-007](../adr/ADR-007-plan-v4-narrative-correction.md) | Existing | n/a | Its week-6 retrospective was never written |
-| D-08 | API gateway (FastAPI) → LiteLLM proxy → Ollama on the host; three Deployments | [ADR-008](../adr/ADR-008-llm-gateway-design.md) | Existing | **Partly** | Cloud providers it describes are not in the deployed LiteLLM config |
-| D-09 | NetworkPolicy enforced on `llm-gateway`; `monitoring` and `sealed-secrets` deferred | [ADR-009](../adr/ADR-009-networkpolicy-scope.md) | Existing | **Drifted** | Code added ingress from `cloudflared` on 30 May; ADR text not updated |
-| D-10 | Alertmanager disabled; rules fire in the Prometheus UI only | [ADR-010](../adr/ADR-010-alertmanager-scope.md) | Existing | Yes | — |
-| D-11 | Sealed Secrets for secrets in Git, strict scope | [ADR-020](../adr/ADR-020-sealed-secrets.md) | Retrospective | Yes | Full restore on a fresh cluster untested |
-| D-12 | Cloudflare Tunnel + Access for public routes; recruiter PIN on Grafana only | [ADR-012](../adr/ADR-012-cloudflare-zero-trust-exposure.md) | Existing | Yes | Two ingress sources of truth (see C-13) |
-| D-13 | k3s with embedded etcd, kube-vip VIP, Traefik disabled, installed by hand | [ADR-021](../adr/ADR-021-k3s-embedded-etcd-kube-vip.md) | Retrospective | Yes | Unpinned k3s and kube-vip versions |
-| D-14 | Observability data is ephemeral: no PVs for Prometheus or Grafana | [ADR-022](../adr/ADR-022-ephemeral-observability-storage.md) | Retrospective | Yes | Conflicts with the Longhorn claim |
-| D-15 | Images on GHCR; charts deploy `:latest` / `main-latest` | [ADR-023](../adr/ADR-023-image-registry-and-tagging.md) | Retrospective | Yes | Recommends superseding with SHA tags |
-| D-16 | CI authenticates to Azure with a service principal client secret | [ADR-024](../adr/ADR-024-ci-azure-authentication.md) | Retrospective | Yes | Recommends superseding with OIDC |
-| D-17 | AKS demo: single node, kubenet, own RG, created per session and destroyed | [ADR-025](../adr/ADR-025-aks-demo-cluster.md) | Retrospective | Yes | Not attached to the P1 hub |
-| D-18 | Argo CD installed and configured outside Git; `project: default` throughout | [ADR-026](../adr/ADR-026-argocd-bootstrap-outside-git.md) | Retrospective | Yes | Live drift risk (HTTP mode, RBAC patch) |
-| D-19 | Landing-zone network shape: reserved gateway and firewall subnets, deny-all NSGs whose rules Terraform ignores, Deny tag policy at RG scope | [ADR-027](../adr/ADR-027-landing-zone-network-shape.md) | Retrospective | Yes | `ignore_changes` hides NSG rule drift |
+| 1 | Terraform for all infrastructure, with state in Azure Storage | [Terraform and state](../adr/ADR-001-terraform-azure-remote-state.md) | Afterwards | Yes | Only the landing zone runs through a pipeline |
+| 2 | Develop at home on Proxmox; use Azure only for demonstrations | [Home first](../adr/ADR-002-homelab-over-cloud-only.md) | Then | Yes | Sets a £60 limit for Azure |
+| 3 | Ansible, not cloud-init, for hardening | [Ansible](../adr/ADR-003-ansible-over-cloud-init.md) | Then | **Partly** | The record says Ansible runs on each machine. In fact it connects over SSH from another one |
+| 4 | Terraform creates machines, Ansible configures them, cloud-init only adds the first user | [Creating machines](../../02-k3s-platform/docs/adr/ADR-004-proxmox-provisioning-approach.md) | Then | Yes | k3s itself is installed outside both tools |
+| 5 | Every workload goes to every cluster | [Workload delivery](../adr/ADR-005-applicationset-matrix-pattern.md) | Then | Yes | Secrets sealed for the home cluster cannot be read on the Azure one |
+| 6 | The monitoring chart is its own Argo CD application, at a fixed version | [Monitoring](../adr/ADR-006-observability-gitops.md) | Then | Yes | |
+| 7 | Keep one repository and finish in six weeks | [May 2026 plan](../adr/ADR-007-plan-v4-narrative-correction.md) | Then | Finished | Its closing review was never written |
+| 8 | A FastAPI gateway in front of LiteLLM, in front of Ollama | [Language model gateway](../adr/ADR-008-llm-gateway-design.md) | Then | **Partly** | The cloud models it describes are not configured |
+| 9 | Network rules for the gateway only | [Network rules](../adr/ADR-009-networkpolicy-scope.md) | Then | **Drifted** | Access from the Cloudflare connector was added later |
+| 10 | Alerts are visible in Prometheus but not sent | [Alerts](../adr/ADR-010-alertmanager-scope.md) | Then | Yes | |
+| 11 | Sealed Secrets for secrets in Git | [Sealed Secrets](../adr/ADR-020-sealed-secrets.md) | Afterwards | Yes | Full restore on a new cluster is untested |
+| 12 | Public access through a Cloudflare tunnel with sign-in; visitors reach only Grafana, with an emailed code | [Public access](../adr/ADR-012-cloudflare-zero-trust-exposure.md) | Then | Yes | Routes are defined in two places |
+| 13 | k3s with a built-in database and a shared address, installed by hand | [k3s](../adr/ADR-021-k3s-embedded-etcd-kube-vip.md) | Afterwards | Yes | No fixed versions |
+| 14 | Monitoring data is not kept | [Monitoring storage](../adr/ADR-022-ephemeral-observability-storage.md) | Afterwards | Yes | `CLAUDE.md` claims Longhorn storage |
+| 15 | Images in the GitHub registry, deployed by moving tags | [Images](../adr/ADR-023-image-registry-and-tagging.md) | Afterwards | Yes | Should be replaced by exact versions |
+| 16 | Pipelines sign in to Azure with a stored password | [Pipeline sign-in](../adr/ADR-024-ci-azure-authentication.md) | Afterwards | Yes | Should be replaced by short-lived tokens |
+| 17 | A one-node Azure cluster, created for each session and destroyed | [Azure demo cluster](../adr/ADR-025-aks-demo-cluster.md) | Afterwards | Yes | Not connected to the landing zone |
+| 18 | Argo CD is installed and configured outside Git | [Argo CD setup](../adr/ADR-026-argocd-bootstrap-outside-git.md) | Afterwards | Yes | The live settings may differ from any record |
+| 19 | Landing zone network: reserved subnets, everything blocked, untagged resources refused | [Landing zone network](../adr/ADR-027-landing-zone-network-shape.md) | Afterwards | Yes | Rule changes made in the portal are never noticed |
 
-## Decisions recorded elsewhere, not promoted to ADRs
+## Smaller choices without a record
 
-These are real choices but small enough that a README or runbook line is the right home. Listed so a reviewer can find them.
-
-| Decision | Where it lives |
+| Choice | Where it is written |
 |---|---|
-| Monorepo, not one repo per project | ADR-007, option B |
-| Ollama runs on the host, not in a pod, to avoid container memory limits | ADR-008; P4 README |
-| cloudflared Application has auto-sync off so a bad commit cannot delete the tunnel | ADR-012 |
-| Argo CD `viewonly` local account is the only one reachable through the tunnel | ADR-012 layer 4 |
-| Fast-path latency alert excludes `/v1/chat/completions` | PrometheusRule annotation |
-| Checkov soft-fails except HIGH/CRITICAL; `CKV2_AZURE_31` (subnet without NSG) skipped, presumably because GatewaySubnet and AzureFirewallSubnet cannot take NSGs | `.checkov.yml` (no reason recorded) |
-| Duplicate hardening role kept in two paths | None — see C-09 |
+| One repository for all projects | The May 2026 plan |
+| Ollama runs on the host, to avoid container memory limits | Language model gateway record and README |
+| Argo CD does not update the Cloudflare connector automatically, so a bad commit cannot cut the tunnel | Public access record |
+| Only the read-only `viewonly` account can use Argo CD through the tunnel | Public access record |
+| The slow-answer alert leaves out `/v1/chat/completions` | The alert's own notes |
+| Checkov reports most findings without failing, and skips `CKV2_AZURE_31` | `.checkov.yml`, with no reason given |
+| Two copies of the hardening role | Nowhere |

@@ -1,43 +1,37 @@
-# ADR-026 — Argo CD bootstrapped and configured outside Git
+# Argo CD is installed and configured outside Git
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built) |
-| **Date** | 2026-05 (decision); 2026-12-16 (recorded) |
-| **Project** | BLS Projects 3, 5, 6 |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** May 2026 · **Recorded:** 16 December 2026 · **Project:** 3, 5 and 6
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
 Argo CD manages every workload, but something has to install and configure Argo CD itself.
 
-## Decision (as built)
+## Decision
 
-- Installed with `kubectl apply -n argocd -f …/argo-cd/stable/manifests/install.yaml` (unpinned) per the P2 README.
-- The root objects (`k8s/apps/*.yaml`: the ApplicationSet and three Applications) are applied by hand.
-- `argocd-cm` and `argocd-rbac-cm` patches for the `viewonly` account live in `k8s/workloads/argocd-config/`, excluded from the ApplicationSet, and are applied by hand.
-- Server HTTP mode (needed for cloudflared to reach `argocd-server:80` without a redirect loop) was set on the live cluster; the change is not in Git.
-- Every Application uses `project: default`.
+- Installed with `kubectl apply` from the moving `stable` file, with no fixed version.
+- The top-level files in `k8s/apps/` are applied by hand.
+- The settings for the read-only `viewonly` account are in `k8s/workloads/argocd-config/` and are applied by hand.
+- The server runs without its own encryption (`server.insecure`), so the Cloudflare connector can reach it. This was set on the live cluster and is not in Git.
+- Every application uses `project: default`.
 
-## Rationale
+## Reasons
 
-- Bootstrapping is a chicken-and-egg problem; a manual first install is common practice. *(to confirm)*
-- `project: default` was sufficient with a single operator. *(to confirm)*
+- Something has to be installed by hand first, and this is a common way to do it. *(to confirm)*
+- One operator did not need separate projects. *(to confirm)*
 
 ## Alternatives considered
 
-- **Argo CD managing itself** (Helm chart as an Application, with config values in Git) — not built.
-- **Separate AppProjects** per trust level (platform vs workloads) — not built.
+- **Argo CD manages itself** from a chart and settings in Git: not built.
+- **Separate projects** for the platform and the workloads: not built.
 
 ## Consequences
 
-- The Argo CD version and its security-relevant config cannot be reproduced from Git; a rebuild would re-introduce the redirect loop and lose the RBAC patch.
-- `project: default` lets any Application deploy any resource to any cluster and namespace; a mistake in a workload folder has cluster-wide reach.
-- Two Applications use the finalizer `resources-finalizer.argocd.io`, which Argo CD does not recognise (the correct name is `resources-finalizer.argocd.argoproj.io`). Deleting them would hang. *(confirm on the cluster)*
+- Neither the version nor the security settings can be rebuilt from Git. A rebuild would bring back the redirect loop and lose the read-only role.
+- `project: default` lets any application change anything in any cluster, so one mistake in a workload folder can reach everything.
+- Two applications use a clean-up setting that Argo CD does not recognise, so deleting them would hang. *(confirm on the cluster)*
 
 ## Review trigger
 
-Before the next cluster rebuild: move Argo CD to a pinned Helm install whose values (including `server.insecure` and RBAC) are in Git, and add AppProjects.
+Before the next cluster rebuild: install from a fixed chart version with all settings in Git, and add separate projects.

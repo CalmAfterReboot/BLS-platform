@@ -1,41 +1,35 @@
-# ADR-020 — Sealed Secrets for secrets in Git
+# Sealed Secrets for secrets in Git
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built) |
-| **Date** | 2026-05 (decision); 2026-12-16 (recorded) |
-| **Project** | BLS Project 5 — Observability + Security |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** May 2026 · **Recorded:** 16 December 2026 · **Project:** 5, monitoring and secrets
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
-GitOps needs every manifest in Git, including the ones that carry credentials: the gateway's API keys and LiteLLM master key, the Grafana admin login, and the cloudflared tunnel credentials. Plain `Secret` manifests cannot go in a public repo.
+Argo CD needs every manifest in Git, including those with passwords: the gateway keys, the LiteLLM key, the Grafana login and the Cloudflare tunnel credentials. Plain secrets cannot go in a public repository.
 
 ## Decision
 
-Run the Bitnami Sealed Secrets controller (chart `2.18.5`, namespace `sealed-secrets`, Argo CD Application) and commit only `SealedSecret` resources, sealed with `--scope=strict` so each one decrypts only under its own name and namespace. The controller's private key is backed up off-cluster (encrypted with GPG) per `docs/runbooks/sealed-secrets-controller.md`.
+Run the Sealed Secrets controller (chart `2.18.5`) and commit only `SealedSecret` files. Each is sealed with `--scope=strict`, so it opens only under its own name and namespace. The controller's private key is backed up outside the cluster, encrypted, as described in `docs/runbooks/sealed-secrets-controller.md`.
 
-## Rationale
+## Reasons
 
-- Encryption is asymmetric: `kubeseal` needs only the public key, so sealing needs no cluster credentials (concept-tool mapping).
-- No external dependency (no Key Vault, no Vault server) on a homelab cluster. *(to confirm)*
-- Strict scope stops a sealed value being replayed into another namespace.
+- Sealing needs only the public key, so it needs no access to the cluster.
+- Nothing outside the cluster is needed. *(to confirm)*
+- The strict setting stops a sealed value being reused somewhere else.
 
 ## Alternatives considered
 
-- **External Secrets Operator + Azure Key Vault** — strongest Azure story, but needs workload identity from a non-Azure cluster. *(to confirm: no record of evaluation)*
-- **HashiCorp Vault** — listed in the April brief (week 11); not built.
-- **SOPS + age** — not recorded.
+- **External Secrets with Azure Key Vault:** the strongest option for Azure, but the home cluster would need a way to sign in to Azure. *(to confirm: no record that it was considered)*
+- **HashiCorp Vault:** planned in April, not built.
+- **SOPS with age:** not recorded.
 
 ## Consequences
 
-- Each cluster has its own key pair, so a secret sealed for k3s does not decrypt on AKS. With the matrix ApplicationSet (ADR-005), the `llm-gateway` and `monitoring` Applications on AKS cannot start their secrets. `SECURITY.md` notes this; ADR-005 does not.
-- Rebuilding or replacing the cluster strands every SealedSecret unless the key is restored first. The runbook tests a controller restart but lists the full restore on a fresh cluster as an untested gap.
-- Rotation means re-sealing and committing; there is no automatic rotation.
+- Each cluster has its own key, so secrets sealed for the home cluster cannot be read on the Azure one. Because [every workload goes to every cluster](ADR-005-applicationset-matrix-pattern.md), the gateway and Grafana cannot start there.
+- Rebuilding the cluster makes every sealed secret useless unless the key is restored first. A full restore on a new cluster has not been tested.
+- Changing a secret means sealing and committing it again.
 
 ## Review trigger
 
-Any cluster rebuild or migration; adding a second cluster that needs the same secrets.
+Any cluster rebuild, or a second cluster that needs the same secrets.

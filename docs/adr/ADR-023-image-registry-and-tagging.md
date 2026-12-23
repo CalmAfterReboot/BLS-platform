@@ -1,44 +1,35 @@
-# ADR-023 — Image registry and tagging
+# Where container images live and how they are named
 
-| Field | Value |
-|---|---|
-| **Status** | Accepted (as-built); to be superseded |
-| **Date** | 2026-05-08 (decision); 2026-12-16 (recorded) |
-| **Project** | BLS Project 4 — LLM Gateway |
-| **Deciders** | BLS DevOps |
-| **Kind** | Retrospective — reconstructed from code at `a5e7efa`. Rationale marked *(to confirm)* is inferred |
+**Status:** Accepted, as built · **Decided:** 8 May 2026 · **Recorded:** 16 December 2026 · **Project:** 4, language model gateway
 
----
+Written afterwards, from the code at commit `a5e7efa`. Reasons marked *(to confirm)* are reconstructed.
 
 ## Context
 
-The April brief specified Azure Container Registry and git-SHA tags ("never latest"). The gateway image is built by `build-gateway.yaml`.
+The April brief asked for Azure Container Registry and a tag for each commit, never `latest`. The gateway image is built by `build-gateway.yaml`.
 
-## Decision (as built)
+## Decision
 
-- Registry: GitHub Container Registry (`ghcr.io/calmafterreboot/bls-llm-gateway`), pushed with `GITHUB_TOKEN`.
-- Tags pushed: `:latest` and `:<git sha>`.
-- Tag deployed: the chart's `values.yaml` uses `:latest` for the gateway and `main-latest` for LiteLLM. `redis:7-alpine` is a floating minor tag.
+- Images go to the GitHub container registry, using GitHub's own token.
+- Each build publishes two tags: `latest` and the commit.
+- The chart deploys `latest` for the gateway, `main-latest` for LiteLLM and `redis:7-alpine`. All three can change without a commit.
 
-## Rationale
+## Reasons
 
-- GHCR is free for a public repo and needs no Azure resource or credential, unlike ACR. *(to confirm)*
-- `latest` in the chart avoided a commit per build while the gateway changed daily. *(to confirm)*
+- The GitHub registry is free for a public repository and needs no Azure password. *(to confirm)*
+- `latest` avoided a commit for every build while the gateway changed daily. *(to confirm)*
 
 ## Alternatives considered
 
-- **ACR** (brief) — costs money and needs a registry credential or AKS-attached identity.
-- **SHA tag written back to values by CI** (brief, week 7) — not built.
+- **Azure Container Registry:** costs money and needs a credential.
+- **The pipeline writes the new tag into the chart:** planned, not built.
 
 ## Consequences
 
-- Git does not say which code is running: Argo CD sees no change when a new `:latest` is pushed, and a pod restart can silently pull a different image.
-- Rollback by `git revert` does not roll back the image.
-- `main-latest` tracks LiteLLM's main branch, so any restart can pull an untested upstream build.
+- Git does not say which code is running. Argo CD sees no change when a new `latest` appears, and a restart can quietly bring in a different image.
+- Reverting a commit does not bring back the old image.
+- `main-latest` follows LiteLLM's development branch, so any restart can bring in an untested build.
 
-## Recommended supersession
+## What should replace it
 
-Open PR [#32](https://github.com/CalmAfterReboot/BLS-platform/pull/32) (28 May 2026) already proposes digest pinning with Renovate; merging it would supersede this ADR.
-
-
-Deploy by immutable SHA (or digest). Have `build-gateway.yaml` open a PR or commit that bumps `gateway.image` in `values.yaml`, or use Argo CD Image Updater with write-back to Git. Pin LiteLLM and Redis to released versions and let Renovate bump them.
+Deploy exact versions by their digest, and let Renovate propose updates. The [target design](../target-design.md#verdicts) sets this out.

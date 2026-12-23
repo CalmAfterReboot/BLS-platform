@@ -1,29 +1,30 @@
-# ADR-000: [Title]
+# [Title in plain words]
+
 **Date:** YYYY-MM-DD
-**Status:** Proposed | Accepted | Superseded
+**Status:** Proposed | Accepted | Replaced by [title](link)
 
 ## Context
 ## Decision
-## Rationale
+## Reasons
 ## Alternatives considered
 ## Consequences
 ## Threat model
 <!--
-If the decision moves no trust boundary, write one line saying so and delete the table.
+If nothing about who or what is trusted changes, write one line saying so and delete the table.
 Leave out open weaknesses: they go to the private repository until they are fixed.
 -->
 
-**Trust boundary changed:**
+**What is trusted differently:**
 
-| STRIDE | Threat | Mitigation | Proof (run record) |
+| Question | Threat | Protection | Proof (run record) |
 |---|---|---|---|
-| Spoofing | | | |
-| Tampering | | | |
-| Repudiation | | | |
-| Information disclosure | | | |
-| Denial of service | | | |
-| Elevation of privilege | | | |
+| Can someone pretend to be another? (spoofing) | | | |
+| Can something be changed unnoticed? (tampering) | | | |
+| Can someone deny what they did? (repudiation) | | | |
+| Can something private be read? (information disclosure) | | | |
+| Can it be made unavailable? (denial of service) | | | |
+| Can someone gain more rights? (elevation of privilege) | | | |
 
-**Controls:** add or update this ADR's row in `docs/controls.md`.
+**Controls:** add or update this record's row in `docs/controls.md`.
 
 ## Review trigger
