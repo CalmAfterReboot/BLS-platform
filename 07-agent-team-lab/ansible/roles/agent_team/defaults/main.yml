@@ -1,0 +1,54 @@
+---
+# Agensh is pinned to a reviewed commit. Moving it is a pull request, not a pull.
+agent_team_agensh_repo: https://github.com/microsoft/Agensh.git
+agent_team_agensh_version: b1b4a11e67d5dae759240b56c2babbbbf1344f73   # "Agensh 1.5 release", 15 Dec 2026
+agent_team_agensh_dir: /opt/agensh
+
+# The account that runs the stack. Agensh needs passwordless sudo for Docker and
+# its data directories, so this account is root-equivalent on this machine only.
+agent_team_agensh_user: agensh
+
+# uv, pinned and checked against the release's published checksum.
+agent_team_uv_version: "0.14.0"
+
+# Model route. The token is never in Git: put it in an Ansible Vault file
+# (vault.yml is ignored by Git) or pass it with --extra-vars at run time.
+#   agent_team_llm_upstream: base URL of the model API (for example the provider's)
+#   agent_team_llm_upstream_token: the API key, from a provider workspace with a monthly spend limit
+agent_team_llm_upstream: ""
+agent_team_llm_upstream_token: ""
+# Header style for the key: bearer (default), x-api-key (Anthropic) or api-key (Azure OpenAI)
+agent_team_upstream_auth_style: bearer
+
+# Hard cap on the team's model tokens per run, enforced by Agensh's own model proxy.
+# 2,000,000 tokens is a small smoke run. Raise it on purpose, per run.
+agent_team_max_model_tokens: 2000000
+
+# Containers may not open connections to private address ranges (home network,
+# cluster, Proxmox). Add a single address here only if the model route is private,
+# for example a future LiteLLM address with its port.
+agent_team_private_allow: []   # e.g. ["10.0.20.15/32:4000"]
+# DNS servers containers may query on port 53 (image builds use the host's
+# resolvers directly). Set to the lab VLAN's DNS, the same as dns_servers in OpenTofu.
+agent_team_dns_servers: []     # e.g. ["10.0.70.1"]
+agent_team_private_ranges:
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+  - 100.64.0.0/10
+  - 169.254.0.0/16
+
+# ProgramBench supplies the practice task. Pinned to the commit Agensh 1.5 was validated on.
+agent_team_programbench_repo: https://github.com/facebookresearch/ProgramBench.git
+agent_team_programbench_version: 27f02157c785f8da3647aa6dbbe6b9137f99f10e
+agent_team_programbench_dir: /opt/programbench
+
+# The smoke run written to {{ agent_team_agensh_dir }}/bls_smoke.py. Small on purpose:
+# 4 workers for 30 minutes on one task, on a low-cost model.
+agent_team_task: jgm__pandoc.5caad90
+agent_team_workers: 4
+agent_team_hours: 30m
+agent_team_harness: claude
+agent_team_harness_version: "2.1.341"   # the Claude Code release Agensh 1.5 was last run with
+agent_team_model: claude-haiku-5-5
+agent_team_reasoning_effort: medium

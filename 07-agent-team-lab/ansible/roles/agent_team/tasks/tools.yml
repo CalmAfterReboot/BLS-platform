@@ -1,0 +1,29 @@
+---
+- name: Install host tools
+  ansible.builtin.apt:
+    name:
+      - bash
+      - make
+      - python3
+      - python3-venv
+      - git
+      - curl
+      - jq
+      - gettext-base   # envsubst
+      - util-linux     # flock
+    state: present
+
+- name: Download uv
+  ansible.builtin.get_url:
+    url: "https://github.com/astral-sh/uv/releases/download/{{ agent_team_uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz"
+    checksum: "sha256:https://github.com/astral-sh/uv/releases/download/{{ agent_team_uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz.sha256"
+    dest: "/tmp/uv-{{ agent_team_uv_version }}.tar.gz"
+    mode: "0644"
+
+- name: Unpack uv
+  ansible.builtin.unarchive:
+    src: "/tmp/uv-{{ agent_team_uv_version }}.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    extra_opts: ["--strip-components=1"]
+    creates: /usr/local/bin/uv

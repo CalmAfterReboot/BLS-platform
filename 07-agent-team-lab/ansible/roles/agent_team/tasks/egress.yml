@@ -1,0 +1,31 @@
+---
+# Agensh already gives workers no direct network: only its egress proxy talks
+# to the model route. This is the second layer, on the host: whatever runs in a
+# container cannot open a connection to the home network, the cluster or Proxmox,
+# even if a worker escapes Agensh's own filter. pfSense is the third layer.
+- name: Write the container egress rules
+  ansible.builtin.template:
+    src: agent-team-egress.sh.j2
+    dest: /usr/local/sbin/agent-team-egress
+    owner: root
+    group: root
+    mode: "0750"
+  notify: Restart container egress rules
+
+- name: Install the unit that applies them with Docker
+  ansible.builtin.template:
+    src: agent-team-egress.service.j2
+    dest: /etc/systemd/system/agent-team-egress.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart container egress rules
+
+- name: Apply the rules now and at every Docker start
+  ansible.builtin.systemd_service:
+    name: agent-team-egress.service
+    enabled: true
+    state: started
+    daemon_reload: true

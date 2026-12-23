@@ -1,0 +1,22 @@
+# Managed by Ansible (07-agent-team-lab). The BLS smoke run: a small team, a short
+# run and a hard token cap that Agensh's model proxy enforces (it refuses model
+# calls once the cap is spent). The provider's monthly spend limit is the cap
+# behind this one.
+from tasks.programbench.skill_pack import config
+
+config.setup(
+    tasks=["{{ agent_team_task }}"],
+    workers={{ agent_team_workers | int }},
+    hours="{{ agent_team_hours }}",
+    profile_suffix="bls-smoke",
+    harness="{{ agent_team_harness }}",
+    harness_version="{{ agent_team_harness_version }}",
+    model="{{ agent_team_model }}",
+    reasoning_effort="{{ agent_team_reasoning_effort }}",
+    max_model_tokens={{ agent_team_max_model_tokens | int }},
+)
+
+# Warn the team at 90% of the cap and pause the run when it is spent.
+config.apply_params({
+    "token_budget_enabled": True,
+})

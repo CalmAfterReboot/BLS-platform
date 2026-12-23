@@ -1,0 +1,16 @@
+---
+# Builds the Agensh lab machine. Run from this folder:
+#   ansible-playbook agent-team.yml --check --diff --ask-vault-pass   # dry run first
+#   ansible-playbook agent-team.yml --ask-vault-pass
+- name: Agensh multi-agent lab machine
+  hosts: agent_team
+  gather_facts: true
+  become: true
+  vars_files:
+    - vault.yml   # ignored by Git; see README.md
+
+  roles:
+    - role: node-hardening
+      tags: [hardening]
+    - role: agent_team
+      tags: [agent-team]
