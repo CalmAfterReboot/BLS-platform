@@ -1,7 +1,7 @@
 name: Security scan
 
 # SAST (Semgrep Community Edition) and secret scanning (gitleaks).
-# Decision record: docs/adr/ADR-028-security-scanning.md
+# Decision record: docs/adr/ADR-029-security-scanning.md
 #
 # This repository is PUBLIC, so workflow logs and artifacts are world-readable.
 # Rules this workflow keeps:
