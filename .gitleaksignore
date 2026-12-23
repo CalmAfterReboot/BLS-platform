@@ -1,0 +1,3 @@
+# gitleaks findings reviewed and accepted as false positives (fingerprints only, no values).
+# 04-llm-gateway/README.md: placeholder local-dev bearer token in a curl example.
+19734cf92921cfff78685324196e508dae398aaa:04-llm-gateway/README.md:curl-auth-header:889

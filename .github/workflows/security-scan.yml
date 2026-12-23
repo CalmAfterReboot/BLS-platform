@@ -1,0 +1,168 @@
+name: Security scan
+
+# SAST (Semgrep Community Edition) and secret scanning (gitleaks).
+# Decision record: docs/adr/ADR-029-security-scanning.md
+#
+# This repository is PUBLIC, so workflow logs and artifacts are world-readable.
+# Rules this workflow keeps:
+#   - Finding details never go to the log or to an artifact. Logs show counts only.
+#   - SARIF goes to GitHub code scanning only on main / schedule / manual runs.
+#     The alert list there needs write access. On pull requests nothing is
+#     uploaded, because code scanning annotations on a PR are readable by anyone.
+#   - Pull requests fail only on findings the PR introduces (baseline = base branch).
+#     main and the weekly run report the full picture and never fail.
+#   - Run the scanner locally for details:  semgrep scan --config .semgrep/rules --config p/default
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC: catches new rules against unchanged code
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_VERSION: "1.190.0"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  # Registry rulesets (Community Edition, no login) plus this repo's own rules.
+  SEMGREP_CONFIGS: >-
+    --config p/default
+    --config p/python
+    --config p/terraform
+    --config p/kubernetes
+    --config p/dockerfile
+    --config p/github-actions
+    --config .semgrep/rules
+
+jobs:
+  semgrep:
+    name: Semgrep (SAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # SARIF upload (skipped on pull requests)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # --baseline-commit needs the merge base
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep
+        run: pip install --disable-pip-version-check "semgrep==${SEMGREP_VERSION}"
+
+      - name: Scan
+        id: scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          baseline=()
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            baseline=(--baseline-commit "$(git merge-base "${BASE_SHA}" HEAD)")
+          fi
+          # Findings go to the SARIF file only; stdout and stderr are discarded so
+          # nothing about a finding reaches this public log. Exit 1 = findings, >1 = error.
+          rc=0
+          # shellcheck disable=SC2086
+          semgrep scan ${SEMGREP_CONFIGS} "${baseline[@]}" \
+            --metrics=off --error --sarif --output semgrep.sarif \
+            >/dev/null 2>semgrep.err || rc=$?
+          if [ "$rc" -gt 1 ]; then
+            echo "::error::Semgrep failed to run (exit $rc). Run it locally to see why."
+            exit "$rc"
+          fi
+          total=$(jq '[.runs[].results[]] | length' semgrep.sarif)
+          echo "Semgrep: ${total} finding(s)."
+          {
+            echo "### Semgrep"
+            echo "${total} finding(s). Details: Security tab (main) or a local run."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "total=${total}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to code scanning
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+      - name: Gate (pull requests only)
+        if: github.event_name == 'pull_request' && steps.scan.outputs.total != '0'
+        run: |
+          echo "::error::This PR adds ${{ steps.scan.outputs.total }} Semgrep finding(s). Run Semgrep locally for details (see the header of this workflow)."
+          exit 1
+
+  gitleaks:
+    name: Gitleaks (secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scan every commit, not only the tip
+
+      - name: Install gitleaks (checksum-verified binary, no third-party action)
+        run: |
+          set -euo pipefail
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o gitleaks.tgz "$url"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          rm gitleaks gitleaks.tgz
+
+      - name: Scan
+        id: scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          range=()
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            range=(--log-opts="$(git merge-base "${BASE_SHA}" HEAD)..HEAD")
+          fi
+          # --redact keeps secret values out of the report; the log gets counts only.
+          rc=0
+          gitleaks git . "${range[@]}" --redact --no-banner --log-level error \
+            --exit-code 1 --report-format sarif --report-path gitleaks.sarif \
+            >/dev/null 2>&1 || rc=$?
+          if [ "$rc" -gt 1 ]; then
+            echo "::error::gitleaks failed to run (exit $rc)."
+            exit "$rc"
+          fi
+          total=$(jq '[.runs[].results[]] | length' gitleaks.sarif)
+          echo "gitleaks: ${total} finding(s)."
+          {
+            echo "### gitleaks"
+            echo "${total} finding(s). Details: Security tab (main) or a local run of: gitleaks git . --redact"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "total=${total}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to code scanning
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+      - name: Gate (pull requests only)
+        if: github.event_name == 'pull_request' && steps.scan.outputs.total != '0'
+        run: |
+          echo "::error::This PR adds ${{ steps.scan.outputs.total }} possible secret(s). If one is real, rotate it first: removing the commit does not un-leak it."
+          exit 1

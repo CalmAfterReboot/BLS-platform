@@ -1,0 +1,15 @@
+# gitleaks configuration: the default rules plus allow-lists for known false positives.
+# Used by .github/workflows/security-scan.yml and local runs (gitleaks git . --redact).
+# Each allow-list says why it is safe. Never allow-list a real secret: rotate it.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "detect-secrets baseline: stores hashes of audited findings, not secrets"
+paths = ['''(^|/)\.secrets\.baseline$''']
+
+[[allowlists]]
+description = "SealedSecret ciphertext: only the in-cluster controller's private key decrypts it"
+regexTarget = "line"
+regexes = ['''[A-Za-z0-9._-]+:\s*Ag[A-Za-z0-9+/=]{40,}''']

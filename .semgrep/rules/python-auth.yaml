@@ -1,0 +1,24 @@
+# Repository-specific Semgrep rules. Each rule has a test file beside it:
+#   semgrep --test .semgrep/rules
+rules:
+  - id: env-allowlist-split-keeps-empty-string
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An allow-list built by splitting an environment variable keeps an empty
+      string ("") when the variable is unset, empty or ends with a separator.
+      A membership check against it then accepts an empty credential, so the
+      check fails open. Drop empty entries, e.g.
+      {k.strip() for k in os.getenv(...).split(",") if k.strip()}, and refuse to
+      start when the resulting set is empty.
+    metadata:
+      category: security
+      cwe: "CWE-1188: Initialization of a Resource with an Insecure Default"
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-either:
+      - pattern: set(os.getenv($VAR, "").split($SEP))
+      - pattern: set(os.environ.get($VAR, "").split($SEP))
+      - pattern: frozenset(os.getenv($VAR, "").split($SEP))
+      - pattern: frozenset(os.environ.get($VAR, "").split($SEP))
