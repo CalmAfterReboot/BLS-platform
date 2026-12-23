@@ -38,6 +38,8 @@ jobs:
       ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
       ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+      TFSTATE_RESOURCE_GROUP: ${{ secrets.TFSTATE_RESOURCE_GROUP }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ secrets.TFSTATE_STORAGE_ACCOUNT }}
 
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +49,14 @@ jobs:
           terraform_version: "~> 1.9"
 
       - name: terraform init
-        run: terraform init -input=false
+        # Settings for the partial azurerm backend in providers.tf. The names are
+        # secrets because this repo and its Actions logs are public.
+        run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=${TFSTATE_RESOURCE_GROUP:?secret is not set}" \
+            -backend-config="storage_account_name=${TFSTATE_STORAGE_ACCOUNT:?secret is not set}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=projects/01-landing-zone/dev.tfstate"
 
       - name: terraform plan
         run: terraform plan -out=tfplan -input=false

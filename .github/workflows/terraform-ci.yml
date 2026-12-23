@@ -110,30 +110,59 @@ jobs:
       ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
       ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+      TFSTATE_RESOURCE_GROUP: ${{ secrets.TFSTATE_RESOURCE_GROUP }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ secrets.TFSTATE_STORAGE_ACCOUNT }}
     steps:
+      # The state account does not exist until the new Azure tenant does. Skip with a
+      # notice until then, so a missing setting does not look like a broken change.
+      - name: Check that the state settings exist
+        id: settings
+        working-directory: .
+        run: |
+          if [ -n "$TFSTATE_RESOURCE_GROUP" ] && [ -n "$TFSTATE_STORAGE_ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No cost estimate: the repository secrets TFSTATE_RESOURCE_GROUP and TFSTATE_STORAGE_ACCOUNT are not set."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.settings.outputs.ready == 'true'
 
       - uses: hashicorp/setup-terraform@v3
+        if: steps.settings.outputs.ready == 'true'
         with:
           terraform_version: "~> 1.9"
 
       - name: terraform init
-        run: terraform init
+        if: steps.settings.outputs.ready == 'true'
+        # Settings for the partial azurerm backend in providers.tf. The names are
+        # secrets because this repo and its Actions logs are public.
+        run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=${TFSTATE_RESOURCE_GROUP:?secret is not set}" \
+            -backend-config="storage_account_name=${TFSTATE_STORAGE_ACCOUNT:?secret is not set}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=projects/01-landing-zone/dev.tfstate"
 
       - name: terraform plan
+        if: steps.settings.outputs.ready == 'true'
         run: terraform plan -out=tfplan -input=false
 
       # Infracost generates cost estimates for cloud resources.
       # See https://www.infracost.io/docs/
       - name: Setup Infracost
+        if: steps.settings.outputs.ready == 'true'
         run: |
           curl -fsSL https://raw.githubusercontent.com/infracost/infracost/master/scripts/install.sh | sh
           infracost configure set api_key ${{ secrets.INFRACOST_API_KEY }}
 
       - name: Generate cost breakdown
+        if: steps.settings.outputs.ready == 'true'
         run: infracost breakdown --path tfplan --format json > /tmp/infracost.json
 
       - name: Post cost estimate
+        if: steps.settings.outputs.ready == 'true'
         # CLI-based comment — more reliable than the composite action.
         run: |
           infracost comment github \
