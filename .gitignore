@@ -1,57 +1,250 @@
+# This repo is public. These rules keep sensitive files out of it.
+# Limits: they match file names, not content; they do not affect files that are
+# already tracked; `git add -f` bypasses them. detect-secrets in pre-commit is
+# the second check. Test a path with: git check-ignore -v <path>
 
-# Terraform
+# ── Terraform, OpenTofu, Packer ───────────────────────────────────────────────
+# State, plans and variable files hold secrets and real resource IDs in clear text.
+# Commit *.example files instead. .terraform.lock.hcl is NOT ignored: it pins
+# provider checksums and should be committed.
 .terraform/
-.terraform.lock.hcl
+.tofu/
 *.tfstate
-*.tfstate.backup
-*.auto.tfvars
-*secrets*.tfvars
-terraform.tfvars
+*.tfstate.*
+tfplan
+tfplan.*
+*.tfplan
+*plan.json
+*.tfvars
+*.tfvars.json
+# Partial backend settings: terraform init -backend-config=backend.tfbackend
+*.tfbackend
+backend_override.tf
+.terraformrc
+terraform.rc
+crash.log
+crash.*.log
+infracost*.json
+*.pkrvars.hcl
+# Filled-in Windows answer files hold the administrator password. Commit the
+# version with placeholders as autounattend.xml.tmpl.
+[Aa]utounattend.xml
+[Uu]nattend.xml
+# Proxmox unattended install: holds the root password hash
+answer.toml
+*-answer.toml
 
-# Credentials
+# ── Kubernetes, k3s, Talos ────────────────────────────────────────────────────
+.kube/
+kubeconfig
+*.kubeconfig
+*kubeconfig*.yaml
+*kubeconfig*.yml
+k3s.yaml
+admin.conf
+super-admin.conf
+kubelet.conf
+node-token
+*join-token*
+# talosctl gen config writes the cluster CA and tokens into these.
+talosconfig
+*talosconfig*.yaml
+*talosconfig*.yml
+controlplane*.yaml
+/worker*.yaml
+**/talos/**/worker*.yaml
+!**/talos/patches/*.yaml
+clusterconfig/
+*.snapshot
+*etcd-snapshot*
+# The scripts and manifests that take a snapshot hold no cluster data.
+!*etcd-snapshot*.sh
+!*etcd-snapshot*.yaml
+
+# Secret manifests are ignored unless the name says they are safe to publish.
+# Name a sealed one *sealed*.yaml; External Secrets files hold references only.
+*[Ss]ecret*.yaml
+*[Ss]ecret*.yml
+*[Ss]ecret*.json
+*credentials*.yaml
+*credentials*.yml
+!*sealed*.yaml
+!*sealed*.yml
+!*external*secret*.yaml
+!*external*secret*.yml
+!*secret*store*.yaml
+!*secret*store*.yml
+*unsealed*
+*plaintext*
+# These two hold SealedSecrets under older names.
+!/k8s/workloads/llm-gateway/templates/secret.yaml
+!/k8s/workloads/monitoring/grafana-admin-secret.yaml
+
+# Sealed Secrets controller key and its backups
+bls-sealed-secrets-master*
+*.key.yaml
+*.key.yml
+
+# ── Keys, certificates, password stores ───────────────────────────────────────
 *.pem
 *.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+*.crt
+*.cer
+*.csr
+*.gpg
+*.agekey
+*.kdbx
+.ssh/
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+known_hosts
+authorized_keys
+*.ovpn
+wg[0-9]*.conf
+
+# ── Environment files, cloud and tool credentials ─────────────────────────────
 .env
+.env.*
+*.env
+!.env.example
+!*.example.env
+.envrc
+.netrc
+.npmrc
+.pypirc
+.aws/
+.azure/
+.cloudflared/
+.docker/
+credentials
+*credentials*.json
+service-account*.json
+*sa-key*.json
+gha-creds-*.json
+msal_token_cache*
+*.publishsettings
+.vault_pass*
+.vault-pass*
+vault.yml
+vault.yaml
+*.vault.yml
+*.vault.yaml
 
-# OS
-.DS_Store
-Thumbs.db
+# ── Homelab, network and host details ─────────────────────────────────────────
+# Real inventory IPs live here; commit hosts.example.yml instead.
+**/inventory/hosts.yml
+**/inventory/hosts.yaml
+**/inventory/hosts.ini
+*pfsense*.xml
+*opnsense*.xml
+*fortigate*.conf
+*.pcap
+*.pcapng
+*.har
 
-# Local session state — never commit
+# ── Active Directory and Entra exports ────────────────────────────────────────
+ntds.dit
+*.hiv
+*.hive
+*.ldif
+*.ldf
+!**/testdata/**/*.ldif
+*.keytab
+*.kirbi
+*.ccache
+krb5cc_*
+*.evtx
+*[Bb]lood[Hh]ound*.zip
+*[Bb]lood[Hh]ound*.json
+*[Gg][Pp][Oo]-[Bb]ackup*
+*[Gg][Pp][Rr]eport*
+*ad-export*
+*entra-export*
+*users*.csv
+
+# ── Backups, dumps, disk images, logs ─────────────────────────────────────────
+backups/
+*.bak
+*.backup
+*.dump
+*.dmp
+*dump*.sql
+*backup*.sql
+*.sql.gz
+*backup*.tar*
+*backup*.zip
+*.rdb
+*.db
+*.sqlite
+*.sqlite3
+*.vma
+*.vma.*
+*.qcow2
+*.vmdk
+*.vhd
+*.vhdx
+*.ova
+*.iso
+*.log
+*.pprof
+*.hprof
+# Cluster state captured by the sprint scripts. The wu-3 set was reviewed and kept.
+scripts/**/artefacts/
+!scripts/wu-3/artefacts/
+
+# ── Private notes and session state ───────────────────────────────────────────
+/private/
+*.private.*
+*.local.yaml
+*.local.yml
+*.local.json
+OPERATOR-PRIVATE.md
 BLS-STATUS.md
-EOFBLS-STATUS.md
 .claude/local-context.md
-
-# Sealed-secrets controller key backups (never commit)
-bls-sealed-secrets-master*
-
-# WU-2 sprint artefacts (timestamped cluster state dumps)
-scripts/wu-2/artefacts/
-
-# Phase sprint handoff docs (session continuity, never commit)
 PHASE-*-HANDOFF.md
-
-# Plan-v4 orchestration prompts — local-only weekly source-of-truth
 docs/plan-v4/orchestration-prompts.md
-
-# Downloaded artefacts from Claude sessions — local only
+docs/cv/
+.denylist
+# Artefacts downloaded from Claude sessions
 files/
 
-# Operator-private operational state — never commit.
-# Real Ansible inventory IPs live here; ship `hosts.example.yml` instead.
-**/inventory/hosts.yml
+# ── Operating system and editor files ─────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
 
-# Terraform partial backend config — real storage account name lives in
-# *.tfbackend; ship *.tfbackend.example. Init with:
-#   terraform init -backend-config=backend.tfbackend
-*.tfbackend
-
-# Operator-private operator handbook (paths to creds, rotation procedures,
-# private URLs). Reference-only — no literal secrets are stored here, but
-# the file inventories where every credential lives, so it stays out of git.
-OPERATOR-PRIVATE.md
-
-# GPG-encrypted backups (covers OPERATOR-PRIVATE.md.gpg and any other
-# locally-encrypted artefact). Safety net — the backup itself is encrypted
-# at rest, but it has no place in git regardless.
-*.gpg
+# ── Security assessments ──────────────────────────────────────────────────────
+# Attack surface maps, threat models, pentest notes and scanner output.
+# Letter case is matched explicitly because gitignore is case-sensitive on Linux.
+/security-private/
+*[Aa][Tt][Tt][Aa][Cc][Kk]*[Ss][Uu][Rr][Ff][Aa][Cc][Ee]*
+*[Aa][Tt][Tt][Aa][Cc][Kk]*[Pp][Aa][Tt][Hh]*
+*[Tt][Hh][Rr][Ee][Aa][Tt]*[Mm][Oo][Dd][Ee][Ll]*
+*[Pp][Ee][Nn][-_\ ][Tt][Ee][Ss][Tt]*
+*[Pp][Ee][Nn][Tt][Ee][Ss][Tt]*
+*[Vv][Uu][Ll][Nn][Ee][Rr][Aa][Bb][Ii][Ll][Ii][Tt][Yy]*[Rr][Ee][Pp][Oo][Rr][Tt]*
+*[Vv][Uu][Ll][Nn][Ee][Rr][Aa][Bb][Ii][Ll][Ii][Tt][Yy]*[Ss][Cc][Aa][Nn]*
+*[Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy]*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*
+CLAUDE-SECURITY-*/
+CLAUDE-SECURITY-RESULTS.*
+claude-security-run/
+*.sarif
+*.nessus
+nmap-*.xml
+trivy-report.*
+trivy-results.*
+checkov-report.*
+checkov-results.*
+semgrep-report.*
+semgrep-results.*
+gitleaks-report.*
