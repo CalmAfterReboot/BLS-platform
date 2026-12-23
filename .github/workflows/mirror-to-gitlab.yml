@@ -44,9 +44,11 @@ jobs:
           fi
           git clone --bare --quiet "$SRC" repo.git
           cd repo.git
-          # Token goes in an extra header, not the remote URL, so it never lands in git config or logs.
-          auth=$(printf 'oauth2:%s' "$GITLAB_MIRROR_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          git -c http.extraHeader="Authorization: Basic $auth" \
+          # Git asks this helper for the login. The token stays in the environment, so it
+          # is never in the remote URL, on a command line or in git config, and GitHub
+          # masks it in the log because nothing here re-encodes it.
+          # shellcheck disable=SC2016
+          helper='!f() { test "$1" = get && printf "username=oauth2\npassword=%s\n" "$GITLAB_MIRROR_TOKEN"; }; f'
+          git -c credential.helper= -c credential.helper="$helper" \
             push --prune "https://$DEST_HOST/$DEST_PATH.git" \
             '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
