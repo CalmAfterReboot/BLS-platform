@@ -26,6 +26,8 @@ crash.log
 crash.*.log
 infracost*.json
 *.pkrvars.hcl
+# Filled-in Windows answer files hold the administrator password. Commit the
+# version with placeholders as autounattend.xml.tmpl.
 [Aa]utounattend.xml
 [Uu]nattend.xml
 # Proxmox unattended install: holds the root password hash
@@ -55,6 +57,9 @@ controlplane*.yaml
 clusterconfig/
 *.snapshot
 *etcd-snapshot*
+# The scripts and manifests that take a snapshot hold no cluster data.
+!*etcd-snapshot*.sh
+!*etcd-snapshot*.yaml
 
 # Secret manifests are ignored unless the name says they are safe to publish.
 # Name a sealed one *sealed*.yaml; External Secrets files hold references only.
