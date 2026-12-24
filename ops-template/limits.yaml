@@ -1,0 +1,8 @@
+# What the pipeline refuses to go beyond. The totals count only the machines in
+# machines.yaml, so set them to what the host has left after everything else.
+vm_id_range: [500, 599] # pick a range no existing machine uses (qm list)
+max_cores_each: 8
+max_memory_mb_each: 8192
+max_disk_gb_each: 200
+max_memory_mb_total: 8192
+max_disk_gb_total: 800

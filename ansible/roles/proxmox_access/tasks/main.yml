@@ -1,0 +1,75 @@
+---
+- name: Read existing roles
+  ansible.builtin.command: pveum role list --output-format json
+  register: proxmox_access_roles
+  check_mode: false
+  changed_when: false
+
+- name: Create or update the provisioning role
+  vars:
+    proxmox_access_existing: >-
+      {{ (proxmox_access_roles.stdout | from_json)
+         | selectattr('roleid', 'equalto', proxmox_access_role_name) | list }}
+    proxmox_access_wanted: "{{ proxmox_access_role_privs | sort | join(',') }}"
+  ansible.builtin.command: >-
+    pveum role {{ 'modify' if proxmox_access_existing else 'add' }}
+    {{ proxmox_access_role_name }} --privs {{ proxmox_access_wanted }}
+  when: >-
+    not proxmox_access_existing
+    or (proxmox_access_existing[0].privs.split(',') | sort | join(',')) != proxmox_access_wanted
+  changed_when: true
+
+- name: Read existing users
+  ansible.builtin.command: pveum user list --output-format json
+  register: proxmox_access_users
+  check_mode: false
+  changed_when: false
+
+- name: Create the IaC user (token only, no password)
+  ansible.builtin.command: >-
+    pveum user add {{ proxmox_access_user }} --comment "IaC - managed by Ansible"
+  when: proxmox_access_user not in (proxmox_access_users.stdout | from_json | map(attribute='userid') | list)
+  changed_when: true
+
+- name: Read existing tokens
+  ansible.builtin.command: pveum user token list {{ proxmox_access_user }} --output-format json
+  register: proxmox_access_tokens
+  changed_when: false
+  check_mode: false
+  # In a dry run the user may not exist yet.
+  failed_when: proxmox_access_tokens.rc != 0 and not ansible_check_mode
+
+- name: Stop if a new token would be created without a private terminal
+  ansible.builtin.fail:
+    msg: >-
+      The token does not exist yet. Its secret is shown once only. Re-run on a
+      private terminal with -e proxmox_access_show_secret=true and copy it into
+      your password manager straight away.
+  when:
+    - proxmox_access_token_id not in ((proxmox_access_tokens.stdout if proxmox_access_tokens.rc == 0 else '[]') | from_json | map(attribute='tokenid') | list)
+    - not (proxmox_access_show_secret | default(false) | bool)
+    - not ansible_check_mode
+
+- name: Create a privilege-separated token that expires in 90 days
+  ansible.builtin.command: >-
+    pveum user token add {{ proxmox_access_user }} {{ proxmox_access_token_id }}
+    --privsep 1 --expire {{ (now(utc=true).timestamp() | int) + 7776000 }} --output-format json
+  register: proxmox_access_new_token
+  when: proxmox_access_token_id not in ((proxmox_access_tokens.stdout if proxmox_access_tokens.rc == 0 else '[]') | from_json | map(attribute='tokenid') | list)
+  changed_when: true
+  no_log: true
+
+# A separated token only gets what BOTH it and its user hold, so grant both.
+- name: Grant the role to the user and its token (pveum acl modify is idempotent)
+  ansible.builtin.command: >-
+    pveum acl modify {{ item.0 }} {{ item.1 }} --roles {{ proxmox_access_role_name }} --propagate 1
+  loop: >-
+    {{ proxmox_access_acl_paths | product([
+         '--users ' ~ proxmox_access_user,
+         '--tokens ' ~ proxmox_access_user ~ '!' ~ proxmox_access_token_id]) | list }}
+  changed_when: false
+
+- name: Show the new secret once (private terminal only)
+  ansible.builtin.debug:
+    msg: "{{ (proxmox_access_new_token.stdout | from_json).value }}"
+  when: proxmox_access_new_token is not skipped

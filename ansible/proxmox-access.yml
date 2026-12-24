@@ -1,0 +1,11 @@
+---
+# Run from the workstation, never from the pipeline: it needs root on the host.
+#   ansible-playbook -i inventory/proxmox.yml proxmox-access.yml --check --diff
+#   ansible-playbook -i inventory/proxmox.yml proxmox-access.yml \
+#     -e proxmox_access_node=NAME -e proxmox_access_show_secret=true
+- name: Limited Proxmox identity for the pipeline
+  hosts: proxmox
+  become: true
+  gather_facts: false
+  roles:
+    - proxmox_access

@@ -1,0 +1,72 @@
+# The form for adding, resizing or removing a machine. It edits machines.yaml
+# and shows the plan. Nothing on Proxmox changes until you run "Apply a plan".
+name: Change a machine
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: "Machine name, such as web-01", required: true }
+      action: { description: "What to do", type: choice, options: [add-or-resize, remove], default: add-or-resize }
+      cores: { description: "Processor cores (blank keeps the current value)" }
+      memory_gb: { description: "Memory in GB (blank keeps the current value)" }
+      disk_gb: { description: "Disk in GB, can only grow (blank keeps the current value)" }
+      address: { description: "New machine only, such as 192.0.2.20/24" }
+      groups: { description: "Ansible groups, comma separated (optional)" }
+permissions:
+  contents: write
+concurrency:
+  group: proxmox
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  change:
+    runs-on: [self-hosted, bls-lan]
+    if: github.ref == 'refs/heads/main'
+    env:
+      OPS_DIR: ${{ github.workspace }}/ops
+      PIPELINE_HOME: /var/lib/bls-pipeline
+      PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+      PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+    steps:
+      - name: Require a pinned commit
+        env:
+          PLATFORM_COMMIT: ${{ vars.PLATFORM_COMMIT }}
+        run: '[[ "$PLATFORM_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ops
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: CalmAfterReboot/BLS-platform
+          ref: ${{ vars.PLATFORM_COMMIT }} # a reviewed commit on main, never a branch
+          path: platform
+          persist-credentials: false
+      - name: Edit machines.yaml
+        env:
+          NAME: ${{ inputs.name }}
+          ACTION: ${{ inputs.action }}
+          CORES: ${{ inputs.cores }}
+          MEMORY_GB: ${{ inputs.memory_gb }}
+          DISK_GB: ${{ inputs.disk_gb }}
+          ADDRESS: ${{ inputs.address }}
+          GROUPS_LIST: ${{ inputs.groups }}
+        run: |
+          command=set
+          [[ "$ACTION" == remove ]] && command=remove
+          python3 platform/scripts/homelab/machines.py "$command" \
+            --file ops/machines.yaml --limits ops/limits.yaml --name="$NAME" \
+            --cores="$CORES" --memory-gb="$MEMORY_GB" --disk-gb="$DISK_GB" \
+            --address="$ADDRESS" --groups="$GROUPS_LIST"
+      - name: Commit the change
+        working-directory: ops
+        env:
+          NAME: ${{ inputs.name }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          git diff --quiet machines.yaml && exit 0
+          git -c user.name=pipeline -c user.email=pipeline@users.noreply.github.com \
+            commit -m "$ACTION $NAME" machines.yaml
+          git push
+      - name: Preview
+        run: platform/scripts/homelab/pipeline.sh preview | tee -a "$GITHUB_STEP_SUMMARY"

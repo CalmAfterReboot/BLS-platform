@@ -1,0 +1,35 @@
+---
+# The pipeline's identity on Proxmox: create, resize and remove virtual
+# machines. No users, permissions, host power or storage administration, so it
+# cannot delete backups or raise its own rights.
+proxmox_access_role_name: BLSProvision
+proxmox_access_role_privs:
+  - Datastore.AllocateSpace
+  - Datastore.Audit
+  - Pool.Audit
+  - SDN.Audit
+  - SDN.Use
+  - Sys.Audit
+  - VM.Allocate
+  - VM.Audit
+  - VM.Clone
+  - VM.Config.CDROM
+  - VM.Config.CPU
+  - VM.Config.Cloudinit
+  - VM.Config.Disk
+  - VM.Config.HWType
+  - VM.Config.Memory
+  - VM.Config.Network
+  - VM.Config.Options
+  - VM.GuestAgent.Audit
+  - VM.PowerMgmt
+proxmox_access_user: bls-iac@pve
+proxmox_access_token_id: pipeline
+proxmox_access_node: "<NODE>"
+proxmox_access_datastores: ["local-lvm"]
+proxmox_access_bridges: ["vmbr0"]
+# Paths the token may act on. Nothing at "/".
+proxmox_access_acl_paths: >-
+  {{ ['/vms', '/nodes/' ~ proxmox_access_node]
+     + proxmox_access_datastores | map('regex_replace', '^', '/storage/') | list
+     + proxmox_access_bridges | map('regex_replace', '^', '/sdn/zones/localnetwork/') | list }}

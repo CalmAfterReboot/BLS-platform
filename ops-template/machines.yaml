@@ -1,0 +1,10 @@
+# Virtual machines. Edited by the pipeline form or by hand. Comments are not kept.
+machines:
+  runner-01:
+    vm_id: 500
+    cores: 2
+    memory_mb: 2048
+    disk_gb: 32
+    address: 192.0.2.10/24
+    groups:
+    - runners

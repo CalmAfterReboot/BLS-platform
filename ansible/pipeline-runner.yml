@@ -1,0 +1,7 @@
+---
+# Run from the workstation. See docs/runbooks/proxmox-pipeline.md.
+- name: Runner for the private repository
+  hosts: runners
+  become: true
+  roles:
+    - pipeline_runner

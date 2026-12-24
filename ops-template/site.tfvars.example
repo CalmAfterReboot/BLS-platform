@@ -1,0 +1,9 @@
+# Copy to site.tfvars in the PRIVATE repository. No passwords or tokens here.
+node                 = "pve1"
+template_vm_id       = 9000
+datastore            = "local-lvm"
+bridge               = "vmbr0"
+vlan_id              = null
+gateway              = "192.0.2.1"
+dns_servers          = ["192.0.2.1"]
+admin_ssh_public_key = "ssh-ed25519 AAAAexample ops"
