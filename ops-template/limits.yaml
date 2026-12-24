@@ -1,0 +1,7 @@
+# What the pipeline refuses to go beyond. Set these below what the host can hold.
+vm_id_range: [200, 299]
+max_cores_each: 8
+max_memory_mb_each: 16384
+max_disk_gb_each: 200
+max_memory_mb_total: 65536
+max_disk_gb_total: 800

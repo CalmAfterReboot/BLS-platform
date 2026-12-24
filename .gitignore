@@ -248,3 +248,8 @@ checkov-results.*
 semgrep-report.*
 semgrep-results.*
 gitleaks-report.*
+
+# Real Proxmox and runner addresses
+**/inventory/proxmox.yml
+# Copied in by the pipeline from the private repository
+/infra/proxmox/backend.tf

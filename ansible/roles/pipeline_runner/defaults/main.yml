@@ -1,0 +1,15 @@
+---
+pipeline_runner_version: "2.339.1"
+# Compare with the hash on the runner's release page before the first use.
+pipeline_runner_sha256: "54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f"
+pipeline_runner_tofu_version: "1.13.13"
+pipeline_runner_tofu_sha256: "fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068"
+pipeline_runner_repo_url: "https://github.com/OWNER/bls-ops" # the PRIVATE repository
+pipeline_runner_name: "{{ inventory_hostname }}"
+pipeline_runner_user: ghrunner
+pipeline_runner_dir: /opt/actions-runner
+pipeline_runner_home: /var/lib/bls-pipeline # state, saved plans, state backups
+# Copy of /etc/pve/pve-root-ca.pem from the host, so certificates are checked.
+pipeline_runner_proxmox_ca: ""
+# One hour, one use. Pass at run time, never write it to a file.
+pipeline_runner_token: ""

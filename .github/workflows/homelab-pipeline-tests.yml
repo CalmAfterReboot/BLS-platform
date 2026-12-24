@@ -1,0 +1,33 @@
+name: Home lab pipeline tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["infra/proxmox/**", "scripts/homelab/**", "ops-template/**", ".github/workflows/homelab-pipeline-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Test the machine list and plan checks
+        run: |
+          pip install --quiet pytest pyyaml
+          pytest -q scripts/homelab/tests
+      - name: Test the OpenTofu code against a mock Proxmox
+        env:
+          TOFU_VERSION: "1.13.13"
+          TOFU_SHA256: "fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068"
+        run: |
+          curl -fsSLo tofu.zip "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.zip"
+          echo "${TOFU_SHA256}  tofu.zip" | sha256sum -c -
+          unzip -q tofu.zip tofu -d "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/bin/tofu" fmt -check -recursive infra/proxmox
+          "$RUNNER_TEMP/bin/tofu" -chdir=infra/proxmox init -backend=false -input=false
+          "$RUNNER_TEMP/bin/tofu" -chdir=infra/proxmox test

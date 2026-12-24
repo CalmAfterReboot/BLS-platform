@@ -1,0 +1,39 @@
+# Fails, and so emails you, when Proxmox no longer matches machines.yaml.
+name: Weekly drift check
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+permissions:
+  contents: read
+concurrency:
+  group: proxmox
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  drift:
+    runs-on: [self-hosted, bls-lan]
+    if: github.ref == 'refs/heads/main'
+    env:
+      OPS_DIR: ${{ github.workspace }}/ops
+      PIPELINE_HOME: /var/lib/bls-pipeline
+      PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+      PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+    steps:
+      - name: Require a pinned commit
+        env:
+          PLATFORM_COMMIT: ${{ vars.PLATFORM_COMMIT }}
+        run: '[[ "$PLATFORM_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ops
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: CalmAfterReboot/BLS-platform
+          ref: ${{ vars.PLATFORM_COMMIT }} # a reviewed commit on main, never a branch
+          path: platform
+          persist-credentials: false
+      - name: Drift
+        run: platform/scripts/homelab/pipeline.sh drift

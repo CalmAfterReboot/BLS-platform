@@ -1,0 +1,15 @@
+machines:
+  runner-01:
+    vm_id: 200
+    cores: 2
+    memory_mb: 2048
+    disk_gb: 32
+    address: 192.0.2.10/24
+    groups: [runners]
+  web-01:
+    vm_id: 201
+    cores: 2
+    memory_mb: 4096
+    disk_gb: 40
+    address: 192.0.2.11/24
+    groups: []
