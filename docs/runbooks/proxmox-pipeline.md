@@ -48,9 +48,12 @@ attention. Each can be run again safely.
    The dry run only reads; it lists the changing steps as skipped. Put the
    secret in your password manager. It expires after 90 days.
 2. **Private repository.** Create `bls-ops` as private, copy the contents of
-   `ops-template/` into it, then fill in `site.tfvars` and `limits.yaml`.
+   `ops-template/` into it, then fill in `site.tfvars` and `limits.yaml`. Run
+   `qm list` on the host first: `vm_id_range` must hold no existing machine,
+   and the memory totals must fit beside everything already running.
 3. **Template.** An Ubuntu 24.04 cloud-init template with the guest agent must
-   exist, with the identifier in `site.tfvars`.
+   exist, with the identifier in `site.tfvars`. New disks cannot be smaller
+   than the template's.
 4. **First machine, the runner** (changes the host: creates one machine). The
    runner cannot create itself. Copy the host's `/etc/pve/pve-root-ca.pem` to
    the workstation and trust it, so the certificate is checked. Then, with
