@@ -7,7 +7,7 @@
 
 - name: Install what the pipeline needs
   ansible.builtin.apt:
-    name: [ca-certificates, git, python3-yaml, unzip]
+    name: [acl, ca-certificates, git, python3-yaml, unzip] # acl: lets tasks run as the runner account
     update_cache: true
     cache_valid_time: 3600
 
