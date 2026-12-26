@@ -6,6 +6,8 @@ on:
     paths:
       - "modules/**"
       - "projects/**"
+      - "**/*.tf"
+      - ".checkov.yml"
       - ".github/workflows/terraform-*.yml"
   workflow_dispatch:
 
@@ -72,28 +74,13 @@ jobs:
           python-version: "3.12"
 
       - name: Install Checkov
-        run: pip install checkov
+        # Same version as the GitLab job: a new release adds rules and would fail
+        # unrelated pull requests. Upgrade both together.
+        run: pip install "checkov==3.4.15"
 
       - name: Run Checkov
-        # --soft-fail + --hard-fail-on: report MEDIUM/LOW findings without failing
-        # the pipeline; exit 1 only on HIGH or CRITICAL — matches project policy.
-        #
-        # Suppressed checks (add new entries here with justification):
-        #
-        # CKV2_AZURE_31 (HIGH) — NSG/VNet flow logs require an
-        #   azurerm_network_watcher_flow_log resource tied to a Network Watcher
-        #   instance. Network Watcher deployment is scoped to Project 03.
-        #   Until then, flow-log enablement is enforced via Azure Policy at the
-        #   subscription level, not via this module.
-        run: |
-          checkov \
-            --directory . \
-            --framework terraform \
-            --compact \
-            --quiet \
-            --soft-fail \
-            --hard-fail-on HIGH,CRITICAL \
-            --skip-check CKV2_AZURE_31
+        # Policy and accepted findings are in .checkov.yml and on the resources.
+        run: checkov --config-file .checkov.yml --directory .
 
   # ── 4. Cost Estimate ───────────────────────────────────────────────────────────
   cost:
