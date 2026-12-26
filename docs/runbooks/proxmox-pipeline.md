@@ -53,7 +53,12 @@ attention. Each can be run again safely.
    and the memory totals must fit beside everything already running.
 3. **Template.** An Ubuntu 24.04 cloud-init template with the guest agent must
    exist, with the identifier in `site.tfvars`. New disks cannot be smaller
-   than the template's.
+   than the template's. Put the
+   template's network card on the same bridge as your new machines: Proxmox
+   checks the token's right to the template's bridge when it clones, so a
+   template left on another network fails with `403 ... SDN.Use`. Move the
+   card (**changes the template**, back up its file in `/etc/pve/qemu-server/`
+   first) rather than granting the token that network.
 4. **First machine, the runner** (changes the host: creates one machine). The
    runner cannot create itself. `NAME` must be one the host's certificate lists
    (`openssl s_client -connect ADDRESS:8006 </dev/null | openssl x509 -noout -ext subjectAltName`);
