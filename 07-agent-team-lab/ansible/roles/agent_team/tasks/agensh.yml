@@ -1,0 +1,112 @@
+---
+- name: Create the account that runs the stack
+  ansible.builtin.user:
+    name: "{{ agent_team_agensh_user }}"
+    shell: /bin/bash
+    groups: docker
+    append: true
+    create_home: true
+
+- name: Let it use sudo without a password (Agensh requires sudo -n)
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ agent_team_agensh_user }}"
+    content: "{{ agent_team_agensh_user }} ALL=(ALL) NOPASSWD: ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Create the Agensh folder
+  ansible.builtin.file:
+    path: "{{ agent_team_agensh_dir }}"
+    state: directory
+    owner: "{{ agent_team_agensh_user }}"
+    group: "{{ agent_team_agensh_user }}"
+    mode: "0750"
+
+- name: Check out Agensh at the pinned commit
+  become: true
+  become_user: "{{ agent_team_agensh_user }}"
+  ansible.builtin.git:
+    repo: "{{ agent_team_agensh_repo }}"
+    dest: "{{ agent_team_agensh_dir }}"
+    version: "{{ agent_team_agensh_version }}"
+    single_branch: false
+    update: true
+    force: false
+
+# Agensh's own memory cap for every stack: 80% of memory, no swap.
+- name: Install the memory slice
+  ansible.builtin.copy:
+    src: "{{ agent_team_agensh_dir }}/tasks/programbench/docker/pbench.slice"
+    dest: /etc/systemd/system/pbench.slice
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Read the reboot guard unit
+  ansible.builtin.slurp:
+    src: "{{ agent_team_agensh_dir }}/tasks/programbench/docker/pbench_reboot_guard.service"
+  register: agent_team_guard_unit
+
+# Stops any running Agensh stack at boot, keeping its data.
+- name: Install the reboot guard
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/pbench-reboot-guard.service
+    content: "{{ agent_team_guard_unit.content | b64decode | replace('/path/to/agensh', agent_team_agensh_dir) }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Enable the reboot guard
+  ansible.builtin.systemd_service:
+    name: pbench-reboot-guard.service
+    enabled: true
+    daemon_reload: true
+
+- name: Write the model route for the stack (readable by its account only)
+  ansible.builtin.template:
+    src: pbench-upstream.env.j2
+    dest: "/home/{{ agent_team_agensh_user }}/.pbench-upstream.env"
+    owner: "{{ agent_team_agensh_user }}"
+    group: "{{ agent_team_agensh_user }}"
+    mode: "0600"
+  no_log: true
+
+- name: Create the ProgramBench folder
+  ansible.builtin.file:
+    path: "{{ agent_team_programbench_dir }}"
+    state: directory
+    owner: "{{ agent_team_agensh_user }}"
+    group: "{{ agent_team_agensh_user }}"
+    mode: "0750"
+
+- name: Check out ProgramBench at the pinned commit
+  become: true
+  become_user: "{{ agent_team_agensh_user }}"
+  ansible.builtin.git:
+    repo: "{{ agent_team_programbench_repo }}"
+    dest: "{{ agent_team_programbench_dir }}"
+    version: "{{ agent_team_programbench_version }}"
+    single_branch: false
+    update: true
+    force: false
+
+- name: Write the shell settings for lab sessions
+  ansible.builtin.template:
+    src: agent-team.env.j2
+    dest: "/home/{{ agent_team_agensh_user }}/agent-team.env"
+    owner: "{{ agent_team_agensh_user }}"
+    group: "{{ agent_team_agensh_user }}"
+    mode: "0644"
+
+- name: Write the smoke run settings
+  ansible.builtin.template:
+    src: bls_smoke.py.j2
+    dest: "{{ agent_team_agensh_dir }}/bls_smoke.py"
+    owner: "{{ agent_team_agensh_user }}"
+    group: "{{ agent_team_agensh_user }}"
+    mode: "0644"

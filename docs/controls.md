@@ -11,3 +11,4 @@ Check each reference against the published framework before adding a row. Rows a
 
 | Decision record | What it protects | Cybersecurity Framework | ISO 27001 | Cyber Assessment Framework | Status | Proof |
 |---|---|---|---|---|---|---|
+| [ADR-030](adr/ADR-030-agent-team-lab.md) | Home network, cluster and Proxmox from code written and run by AI agents | PR.IR | A.8.22 | B4.a | Designed | |

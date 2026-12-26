@@ -1,0 +1,10 @@
+# Copy to hosts.yml (ignored by Git) and fill in. Real addresses never reach Git.
+---
+all:
+  children:
+    agent_team:
+      hosts:
+        agent-team-lab:
+          ansible_host: <lab subnet>.10
+          # Lab VLAN DNS, so image builds can resolve names.
+          agent_team_dns_servers: ["<lab subnet>.1"]

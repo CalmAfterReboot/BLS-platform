@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep Agensh containers off private networks
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStart=/usr/local/sbin/agent-team-egress
+
+[Install]
+WantedBy=docker.service
