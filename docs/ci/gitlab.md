@@ -17,7 +17,7 @@ GitHub push ──► Actions: terraform-ci / plan / apply   (the only applier)
 | lint | `hadolint` | Gateway changed | Dockerfile best practice |
 | validate | `validate:terraform`, `validate:opentofu` | Terraform changed | Every root and module under `modules/` and `projects/` validates with both tools, no backend, no credentials (`scripts/ci/tf-validate.sh`) |
 | build | `gateway-image` | Gateway changed | Image builds; on `main` it is pushed to this project's registry as `llm-gateway:<sha>` |
-| security | `checkov` | Terraform changed | Same policy as GitHub (`.checkov.yml`: fails on serious findings) |
+| security | `checkov` | Terraform changed | Same policy as GitHub (`.checkov.yml`: any failed check fails the job) |
 | security | `gateway-image-scan` | Gateway changed | Trivy: no serious, fixable vulnerabilities in the built image |
 | security | `secret_detection` + Semgrep | Every push | Defined in `.gitlab/ci/security.yml` |
 

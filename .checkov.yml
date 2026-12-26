@@ -1,12 +1,13 @@
+# One policy for GitHub, GitLab and pre-commit: any failed check fails the run.
+# Do not add soft-fail or severity thresholds: without a paid key Checkov does not
+# know the severity of a finding, so a threshold such as HIGH never fails anything.
+# Accept a finding on the resource (#checkov:skip=ID:reason), or here if it applies everywhere.
 framework:
   - terraform
 
 compact: true
 quiet: true
-soft-fail: true
-hard-fail-on:
-  - HIGH
-  - CRITICAL
 
 skip-check:
+  # Flow logs need Network Watcher, which is not deployed yet.
   - CKV2_AZURE_31
