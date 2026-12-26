@@ -52,7 +52,9 @@ attention. Each can be run again safely.
    `qm list` on the host first: `vm_id_range` must hold no existing machine,
    and the memory totals must fit beside everything already running.
 3. **Template.** An Ubuntu 24.04 cloud-init template with the guest agent must
-   exist, with the identifier in `site.tfvars`. New disks cannot be smaller
+   exist, with the identifier in `site.tfvars`. A new
+   copy must be able to resolve names: if the template carries a fixed
+   `/etc/resolv.conf`, every machine inherits it and first-boot updates fail. New disks cannot be smaller
    than the template's. Put the
    template's network card on the same bridge as your new machines: Proxmox
    checks the token's right to the template's bridge when it clones, so a
