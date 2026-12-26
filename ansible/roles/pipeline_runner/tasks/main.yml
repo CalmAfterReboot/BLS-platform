@@ -24,6 +24,25 @@
   when: pipeline_runner_ca is changed
   changed_when: true
 
+# Cloud-init on Proxmox machines rewrites /etc/hosts from its template at each
+# boot, so the line goes into both files.
+- name: Find the cloud-init hosts template
+  ansible.builtin.stat:
+    path: /etc/cloud/templates/hosts.debian.tmpl
+  register: pipeline_runner_hosts_template
+
+- name: Resolve the name in the Proxmox certificate
+  ansible.builtin.lineinfile:
+    path: "{{ item }}"
+    regexp: '\s{{ pipeline_runner_proxmox_name | regex_escape }}(\s|$)'
+    line: "{{ pipeline_runner_proxmox_address }} {{ pipeline_runner_proxmox_name }}"
+  loop: >-
+    {{ ['/etc/hosts']
+       + (['/etc/cloud/templates/hosts.debian.tmpl'] if pipeline_runner_hosts_template.stat.exists else []) }}
+  when:
+    - pipeline_runner_proxmox_name | length > 0
+    - pipeline_runner_proxmox_address | length > 0
+
 - name: Download the pinned OpenTofu and check its SHA256
   ansible.builtin.get_url:
     url: >-

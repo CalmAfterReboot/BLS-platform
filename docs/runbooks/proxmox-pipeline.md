@@ -53,14 +53,21 @@ attention. Each can be run again safely.
    and the memory totals must fit beside everything already running.
 3. **Template.** An Ubuntu 24.04 cloud-init template with the guest agent must
    exist, with the identifier in `site.tfvars`. New disks cannot be smaller
-   than the template's.
+   than the template's. Put the
+   template's network card on the same bridge as your new machines: Proxmox
+   checks the token's right to the template's bridge when it clones, so a
+   template left on another network fails with `403 ... SDN.Use`. Move the
+   card (**changes the template**, back up its file in `/etc/pve/qemu-server/`
+   first) rather than granting the token that network.
 4. **First machine, the runner** (changes the host: creates one machine). The
-   runner cannot create itself. Copy the host's `/etc/pve/pve-root-ca.pem` to
+   runner cannot create itself. `NAME` must be one the host's certificate lists
+   (`openssl s_client -connect ADDRESS:8006 </dev/null | openssl x509 -noout -ext subjectAltName`);
+   if no DNS server knows it, add it to `/etc/hosts` on the workstation. Copy the host's `/etc/pve/pve-root-ca.pem` to
    the workstation and trust it, so the certificate is checked. Then, with
    `machines.yaml` holding only `runner-01`:
    ```bash
    export OPS_DIR=~/bls-ops PIPELINE_HOME=~/.bls-pipeline
-   export PROXMOX_VE_ENDPOINT=https://HOST:8006/
+   export PROXMOX_VE_ENDPOINT=https://NAME:8006/
    read -rsp 'Token (bls-iac@pve!pipeline=SECRET): ' PROXMOX_VE_API_TOKEN; export PROXMOX_VE_API_TOKEN
    scripts/homelab/pipeline.sh preview
    scripts/homelab/pipeline.sh apply PLAN_NUMBER
@@ -71,6 +78,7 @@ attention. Each can be run again safely.
    ansible-playbook -i inventory/proxmox.yml pipeline-runner.yml \
      -e pipeline_runner_repo_url=https://github.com/OWNER/bls-ops \
      -e pipeline_runner_proxmox_ca=/path/to/pve-root-ca.pem \
+     -e pipeline_runner_proxmox_name=NAME -e pipeline_runner_proxmox_address=ADDRESS \
      -e pipeline_runner_token="$(gh api -X POST repos/OWNER/bls-ops/actions/runners/registration-token -q .token)"
    scp "$PIPELINE_HOME/state/proxmox.tfstate" ops@RUNNER:/tmp/
    ssh ops@RUNNER 'sudo install -o ghrunner -g ghrunner -m 600 /tmp/proxmox.tfstate /var/lib/bls-pipeline/state/ && shred -u /tmp/proxmox.tfstate'

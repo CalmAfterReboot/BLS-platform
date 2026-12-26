@@ -11,5 +11,9 @@ pipeline_runner_dir: /opt/actions-runner
 pipeline_runner_home: /var/lib/bls-pipeline # state, saved plans, state backups
 # Copy of /etc/pve/pve-root-ca.pem from the host, so certificates are checked.
 pipeline_runner_proxmox_ca: ""
+# A name in the Proxmox certificate and the address it should resolve to, for
+# when no DNS server knows the name. Pass at run time; leave empty with DNS.
+pipeline_runner_proxmox_name: ""
+pipeline_runner_proxmox_address: ""
 # One hour, one use. Pass at run time, never write it to a file.
 pipeline_runner_token: ""
