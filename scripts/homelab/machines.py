@@ -47,6 +47,15 @@ def problems(document, limits):
         except ValueError:
             found.append(f"{name}: address must look like 192.0.2.10/24")
             continue
+        if "vlan_id" in machine:
+            if machine["vlan_id"] not in limits.get("vlan_ids", []):
+                found.append(f"{name}: vlan_id {machine['vlan_id']} is not listed in vlan_ids")
+            try:
+                inside = ipaddress.ip_address(machine.get("gateway", "")) in address.network
+            except ValueError:
+                inside = False
+            if not inside:
+                found.append(f"{name}: a machine with its own vlan_id needs a gateway inside its address range")
         for key, value in (("vm_id", machine["vm_id"]), ("address", address.ip)):
             if (key, value) in seen:
                 found.append(f"{name}: {key} {value} is already used by {seen[key, value]}")

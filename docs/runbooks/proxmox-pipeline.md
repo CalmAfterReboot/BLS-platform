@@ -24,6 +24,21 @@ No port is opened and nothing at home is published.
 
 Growing a disk, or changing cores or memory, may restart the machine.
 
+## A machine on another network
+
+By default every machine joins the network set in `site.tfvars`. To put one
+elsewhere, list the tag in `vlan_ids` in `limits.yaml`, then add three lines to
+that machine in `machines.yaml` by hand (the form keeps them on later edits):
+
+```yaml
+    vlan_id: 30
+    gateway: 192.0.2.1
+    dns_servers: [192.0.2.1]
+```
+
+The firewall must already allow what the machine needs, including SSH from
+wherever you configure it. The pipeline does not change firewall rules.
+
 ## What it does not manage
 
 - Machines that already exist. They are left alone; the k3s machines are
