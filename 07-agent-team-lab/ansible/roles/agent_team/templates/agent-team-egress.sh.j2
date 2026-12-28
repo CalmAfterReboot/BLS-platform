@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Managed by Ansible (07-agent-team-lab). Rebuilds Docker's DOCKER-USER chain:
+# traffic between containers and replies are allowed; a container may not open
+# a connection to a private address range, except the ones listed in
+# agent_team_private_allow. Safe to run again: it flushes and rewrites only
+# this chain, which Docker leaves to the operator.
+set -euo pipefail
+
+iptables -N DOCKER-USER 2>/dev/null || true
+iptables -F DOCKER-USER
+
+iptables -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+# Container to container on the same host
+iptables -A DOCKER-USER -o docker0 -j RETURN
+iptables -A DOCKER-USER -o br-+ -j RETURN
+{% for server in agent_team_dns_servers %}
+iptables -A DOCKER-USER -d {{ server }} -p udp --dport 53 -j RETURN
+iptables -A DOCKER-USER -d {{ server }} -p tcp --dport 53 -j RETURN
+{% endfor %}
+{% for entry in agent_team_private_allow %}
+{% set addr, port = entry.split(':') %}
+iptables -A DOCKER-USER -d {{ addr }} -p tcp --dport {{ port }} -j RETURN
+{% endfor %}
+{% for range in agent_team_private_ranges %}
+iptables -A DOCKER-USER -d {{ range }} -j DROP
+{% endfor %}
+iptables -A DOCKER-USER -j RETURN

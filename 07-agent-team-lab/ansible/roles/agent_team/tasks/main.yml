@@ -1,0 +1,24 @@
+---
+- name: Check the model route is set
+  ansible.builtin.assert:
+    that:
+      - agent_team_llm_upstream | length > 0
+      - agent_team_llm_upstream_token | length > 0
+      - agent_team_max_model_tokens | int > 0
+      - agent_team_upstream_auth_style in ['bearer', 'x-api-key', 'api-key']
+    fail_msg: >-
+      Set agent_team_llm_upstream and agent_team_llm_upstream_token (from Ansible Vault),
+      and keep agent_team_max_model_tokens above zero. See 07-agent-team-lab/README.md.
+    quiet: true
+
+- name: Install Docker Engine and Compose
+  ansible.builtin.import_tasks: docker.yml
+
+- name: Keep containers off private networks
+  ansible.builtin.import_tasks: egress.yml
+
+- name: Install the host tools Agensh needs
+  ansible.builtin.import_tasks: tools.yml
+
+- name: Install Agensh and its host units
+  ansible.builtin.import_tasks: agensh.yml

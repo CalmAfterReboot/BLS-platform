@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (ignored by Git). Real addresses never enter the public repository.
+proxmox_api_endpoint = "https://<proxmox-host>:8006/"
+proxmox_node         = "<node name>"
+ssd_pool             = "<solid-state pool>"
+network_bridge       = "<bridge>"
+lab_vlan             = 70
+ip_cidr              = "<lab subnet>.10/24"
+gateway              = "<lab subnet>.1"
+dns_servers          = ["<lab subnet>.1"]
+ssh_public_key       = "ssh-ed25519 AAAA... you@workstation"
+running              = false
+# proxmox_api_token: pass as TF_VAR_proxmox_api_token, never in this file.

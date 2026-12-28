@@ -1,0 +1,6 @@
+# Copy to vault.yml (ignored by Git), fill in, then: ansible-vault encrypt vault.yml
+---
+# Anthropic example. Use a key from a provider workspace with a monthly spend limit.
+agent_team_llm_upstream: "https://api.anthropic.com"
+agent_team_llm_upstream_token: "<api key>"
+agent_team_upstream_auth_style: x-api-key

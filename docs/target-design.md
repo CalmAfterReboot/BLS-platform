@@ -159,7 +159,7 @@ Each row needs a run, not a document. `README.md` may call a project "Done" only
 
 **Run records.** Each run leaves a short record in `docs/runs/`: commit, start and end time, result, and what changed. The operator adds three lines: what they predicted, what differed, and why. Failed drills are recorded too. Records hold no machine names, addresses or identifiers. Open weaknesses and raw scan output stay in `bls-ops` until they are fixed.
 
-**Time.** The roadmap plans 723 hours in 28 months, against about 758 available. To make room, these are optional extras: the custom Kubernetes operator and Chaos Mesh, a drift reporter in Go, preview environments for pull requests, adaptive overload control in the gateway, mutation testing, a Windows Packer template, and cost estimates on pull requests.
+**Time.** The roadmap plans 723 hours in 28 months, against about 758 available. To make room, these are optional extras: the custom Kubernetes operator and Chaos Mesh, a drift reporter in Go, preview environments for pull requests, adaptive overload control in the gateway, mutation testing, a Windows Packer template, cost estimates on pull requests, and the multi-agent lab (Agensh, `07-agent-team-lab/`, decision record 30).
 
 ### Host capacity
 
@@ -174,7 +174,8 @@ Each row needs a run, not a document. `README.md` may call a project "Done" only
 | **Always on** | **74 GB** | **15** |
 | Practice cluster, three nodes | 12 GB | 6 |
 | Active Directory lab: a controller, and a member that runs the Entra synchronisation agent | 8 GB | 4 |
-| **Everything at once** | **94 GB** | **25** |
+| Multi-agent lab (Agensh), optional, off unless in use | 16 GB | 4 |
+| **Everything at once** (without the multi-agent lab, which runs alone) | **94 GB** | **25** |
 | k3s, only while switching over | 44 GB | 10 |
 
 Add the management machine and pfSense; their sizes are not recorded.

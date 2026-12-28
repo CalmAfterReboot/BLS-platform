@@ -121,6 +121,10 @@ BLS-DevOps/
 │   ├── terraform/                 AKS provisioning code
 │   └── k8s/                        Application manifests
 │
+├── 07-agent-team-lab/            Optional multi-agent lab (Agensh), its own machine
+│   ├── tofu/                      Lab machine, off by default
+│   └── ansible/                   Docker host, container egress rules, run settings
+│
 ├── docs/
 │   ├── adr/                       Architecture decision records
 │   └── screenshots/               Live deployment evidence
