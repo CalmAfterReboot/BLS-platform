@@ -56,6 +56,15 @@ def test_bad_values_are_refused(entry, reason):
     assert any(reason in p for p in machines.problems({"machines": {"web-01": entry}}, LIMITS))
 
 
+def test_own_network_must_be_listed_and_have_its_gateway():
+    limits = {**LIMITS, "vlan_ids": [30]}
+    good = {"machines": {"web-01": web(vlan_id=30, gateway="192.0.2.1")}}
+    assert machines.problems(good, limits) == []
+    assert "not listed" in " ".join(machines.problems(good, LIMITS))
+    for bad in (web(vlan_id=30), web(vlan_id=30, gateway="198.51.100.1")):
+        assert "needs a gateway" in " ".join(machines.problems({"machines": {"web-01": bad}}, limits))
+
+
 def test_duplicate_address_and_total_memory_are_refused():
     document = {"machines": {f"web-{i}": web(vm_id=200 + i, memory_mb=30000) for i in range(3)}}
     found = " ".join(machines.problems(document, LIMITS))

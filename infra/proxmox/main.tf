@@ -39,7 +39,7 @@ resource "proxmox_virtual_environment_vm" "this" {
 
   network_device {
     bridge   = var.bridge
-    vlan_id  = var.vlan_id
+    vlan_id  = try(each.value.vlan_id, var.vlan_id)
     firewall = true
   }
 
@@ -49,12 +49,12 @@ resource "proxmox_virtual_environment_vm" "this" {
     ip_config {
       ipv4 {
         address = each.value.address
-        gateway = var.gateway
+        gateway = try(each.value.gateway, var.gateway)
       }
     }
 
     dns {
-      servers = var.dns_servers
+      servers = try(each.value.dns_servers, var.dns_servers)
     }
 
     user_account {
